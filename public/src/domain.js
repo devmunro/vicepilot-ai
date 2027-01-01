@@ -1,10 +1,11 @@
+import {OFFICIAL_CHALLENGES,COMPLETION_GUIDES} from './challenges.js';
 /** Independent domain logic. Coordinates are fictional in-game metres, never GPS. */
 export const CATEGORIES = ['All','Explore','Transport','Activities','Vehicles','Food & stay','Shops','Landmarks'];
 export const COLORS = {'Explore':'#90e4b7','Transport':'#6bb8ff','Activities':'#f8c97c','Vehicles':'#e1a0fc','Food & stay':'#ff9c9e','Shops':'#d9dc91','Landmarks':'#d8e7ec'};
 export const MAP_SOURCE = 'https://map.gtadb.org';
 export const GUIDE_SOURCE = 'https://www.powerpyx.com/gta-6-all-challenges-guide/';
 export const COMPLETION_SOURCE = 'https://www.powerpyx.com/gta-6-100-completion-checklist-guide/';
-export const GUIDES = [
+const CORE_GUIDES = [
  {id:'minigolf-completion',title:'Mini golf — 100% completion',category:'Sports',goal:2,unit:'courses',keywords:['mini golf','minigolf','golf locations'],locations:['O-mini-golf-001','O-mini-golf-002','O-mini-golf-003'],summary:'Play at any two of the three mini golf courses; full-size golf does not count.',steps:['Choose two of the three marked mini golf courses.','King Gator and Frontier are required for Golf Pro; Dino is an alternative for the completion checklist.','Check Progress > Activities > Sports in-game.'],source:COMPLETION_SOURCE,extraSource:'https://www.powerpyx.com/gta-6-all-golf-course-locations/',spoiler:false},
  {id:'golf-rookie',title:'Golf Rookie',category:'Sports',goal:1,unit:'course',keywords:['golf rookie'],locations:['O-mini-golf-002','O-mini-golf-003'],summary:'Finish 18 holes at King Gator or Frontier Adventure Golf at three under par or better within the time limit.',steps:['Practice either marked course first.','Confirm the current timer in the in-game challenge panel.'],source:GUIDE_SOURCE,spoiler:false},
  {id:'golf-pro',title:'Golf Pro',category:'Sports',goal:2,unit:'courses',keywords:['golf pro'],locations:['O-mini-golf-002','O-mini-golf-003'],summary:'Finish 18 holes at both King Gator and Frontier, at par or better, within the same in-game day.',steps:['Start with either marked course, then move to the other.','Dino Golf does not count for this challenge. Verify both results in-game.'],source:GUIDE_SOURCE,spoiler:false},
@@ -20,6 +21,9 @@ export const GUIDES = [
   {id:'kenton-sets',title:'Kenton’s treasure sets',category:'Story-linked collection',goal:5,unit:'sets',keywords:['kenton','treasure sets','dive sites'],locations:[],summary:'The 100% checklist asks for five of seven dive sets connected to Kenton’s optional questline.',steps:['This guide includes story progression hints. Kenton becomes available through an early story mission, and more sets unlock as the game progresses.','Follow the in-game marked objectives and return to the quest contact.','Confirm completed sets in the game’s Collections section before tracking.'],source:COMPLETION_SOURCE,spoiler:true},
   {id:'underwater',title:'Underwater discoveries',category:'Exploration',goal:25,unit:'discoveries',keywords:['underwater','dive','wreck','ocean discovery'],locations:[],summary:'The exploration challenge tracks 25 underwater discoveries; the full completion checklist tracks 33.',steps:['Open the linked guide to identify the discovery sites.','Use the in-game progress display to confirm each visit.','Record only actually registered discoveries.'],source:GUIDE_SOURCE,extraSource:COMPLETION_SOURCE,spoiler:false},
 ];
+const coreById=new Map(CORE_GUIDES.map(g=>[g.id,g]));
+const checklistCore=CORE_GUIDES.filter(g=>!OFFICIAL_CHALLENGES.some(c=>c.id===g.id)).map(g=>({...g,checklist:true,mapLayers:({'minigolf-completion':['minigolf'],waink:['waink'],'kenton-sets':['treasure'],'drone-trials':['drone']})[g.id]||[]}));
+export const GUIDES=[...OFFICIAL_CHALLENGES.map(g=>({...g,...(coreById.get(g.id)||{}),category:g.category,official:true,order:g.order,mapLayers:g.mapLayers,keywords:[...new Set([...g.keywords,...(coreById.get(g.id)?.keywords||[])])]})),...checklistCore,...COMPLETION_GUIDES];
 export const DEFAULT_STATE = {version:1, platform:'PS5', spoiler:true, completed:[], counters:{}, tasks:[], current:null, route:[], captures:[]};
 const cleanText=(x,n=150)=>typeof x==='string'?x.trim().slice(0,n):'';
 const coord=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=16384&&Math.abs(p.y)<=16384;
@@ -63,7 +67,7 @@ export function guideAnswer(question,places,state){
   const hidden=GUIDES.find(g=>g.spoiler&&g.keywords.some(k=>phrase.includes(k)));
   if(hidden&&state.spoiler)return {kind:'notice',title:'Spoiler filter active',body:'This request matches a story-linked guide. Disable spoiler-safe mode if you want to view it.',steps:[],locations:[],source:MAP_SOURCE};
   const directLocation=/\b(nearest|closest|near me|where is|where are|locate|find me)\b/.test(phrase)&&/\b(station|stations|gym|gyms|garage|garages|restaurant|restaurants|shop|shops|landmark|landmarks|gas)\b/.test(phrase);
-  const matches=directLocation?[]:GUIDES.filter(g=>g.keywords.some(k=>phrase.includes(k))&&(!state.spoiler||!g.spoiler));
+  const exact=GUIDES.find(g=>g.title.toLowerCase()===phrase&&(!state.spoiler||!g.spoiler));const matches=directLocation?[]:exact?[exact]:GUIDES.filter(g=>g.keywords.some(k=>phrase.includes(k))&&(!state.spoiler||!g.spoiler)).sort((a,b)=>Math.max(...b.keywords.filter(k=>phrase.includes(k)).map(k=>k.length))-Math.max(...a.keywords.filter(k=>phrase.includes(k)).map(k=>k.length)));
   if(matches.length){
     const guide=matches[0]; const refs=guide.locations.map(id=>places.find(p=>p.id===id)).filter(Boolean);
     return {kind:'guide',title:guide.title,body:guide.summary,steps:[...guide.steps,'Your manually recorded progress: '+(state.counters[guide.id]||0)+'/'+guide.goal+' '+guide.unit+'.'],locations:refs.map(p=>p.id),source:guide.source,extraSource:guide.extraSource||null,guideId:guide.id};
