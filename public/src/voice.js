@@ -88,12 +88,17 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
  const layer=voiceLayer(s,layers);
  if(/\b(next|another|nearest|closest)\b/.test(s)){
    const ids=layer?[layer]:[...activeLayers];if(!ids.length)return {kind:'unknown'};
+   if(/\b(nearest|closest)\b/.test(s)&&!state.current)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
    const pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&!state.completed.includes(p.id));
    pool.sort((a,b)=>state.current?distance(a,state.current)-distance(b,state.current)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
    return pool.length?{kind:'focus',ids:[pool[0].id],layers:ids,description:state.current?'Closest remaining location by straight-line distance':'Next unvisited location (set your position for nearest)'}:{kind:'ambiguous',ids:[],message:'No unvisited locations remain in that selection.'};
  }
  const generic=/^(?:show|find|where are|turn on|display|map)(?: me)?(?: all)?(?: the)?\s/.test(s);
  const ranked=voiceCandidates(s,places,layers,labels);
+ if(layer==='help:gas-stations'&&/\b(gas|petrol|fuel) station\b/.test(s)){
+   const qualifiers=s.split(' ').filter(w=>!STOP.has(w)&&!['gas','petrol','fuel','station','stations','turn','display','map'].includes(w));
+   if(qualifiers.length&&!qualifiers.some(w=>places.some(p=>matchesLayer(p,layer)&&norm([p.name,...(p.tags||[])].join(' ')).split(' ').includes(w))))return {kind:'ambiguous',ids:[],message:'I could not find that named gas station. Try "show gas stations" or "show nearest gas station".'};
+ }
  if(layer&&/^(?:show|turn on|display|map)\b/.test(s)&&/\b(?:all|spots|stations|ranges|markers|pins|locations|cars|vehicles|races|flamingos|banks|safes|hoops|stunts)\b/.test(s)&&!/(?:near|north|south|east|west|swamp)/.test(s))return {kind:'layers',ids:[layer]};
  if(ranked[0]?.score>=500&&(ranked[1]?.score??0)<ranked[0].score)return {kind:'focus',ids:[ranked[0].p.id],layers:layer?[layer]:[],description:'Matching community location'};
  if(layer&&(generic&&s.split(' ').length<=5||!ranked.length||s.split(' ').length<=3)&&!/(?:near|north|south|east|west|swamp)/.test(s))return {kind:'layers',ids:[layer]};

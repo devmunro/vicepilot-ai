@@ -102,3 +102,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 .map-actions{top:96px}.filters{top:151px}.map-zoom{top:205px}.layer-drawer,.right{top:209px}
 .map-badge{bottom:49px}.map-footer{bottom:23px}
 @media(max-width:760px){.map-actions{top:94px}.filters{top:149px}.map-zoom{top:203px}.layer-drawer{top:202px}.right{top:auto}.map-badge{bottom:52px}.map-footer{bottom:24px}}
+
+/* Review the transcript before sending. Keep the map itself clear. */
+.voice-console{grid-template-columns:48px minmax(0,1fr) auto auto}
+.voice-go{padding:0 13px;font-size:14px;font-weight:750;color:#fff4f6;background:#55405b}
+.voice-mic[data-recording=true]{background:#ff7f8b;color:#241a30;box-shadow:0 0 0 3px #ff819b55}
+.voice-mic[data-recording=true] svg{opacity:.5}
+.voice-mic[data-unavailable=true]{background:#3e3446;color:#d2c5d6}
+.voice-console p{white-space:normal;min-height:12px}
+.map-badge.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);padding:0;margin:-1px;border:0}
+.attribution{left:0;right:auto;bottom:0;font-size:9px;max-width:100%;background:#211929c9;padding:2px 6px;border-radius:0 4px 0 0}
+.map-footer #position-text[hidden],.map-footer #route-footer{display:none}
+.quick-strip{display:none!important}
+@media(max-width:760px){.voice-console{grid-template-columns:44px minmax(0,1fr) auto auto}.voice-go{font-size:13px;padding:0 9px}.voice-console p{font-size:10px;line-height:1.2}.attribution{font-size:8px}}

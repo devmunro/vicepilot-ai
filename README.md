@@ -100,7 +100,7 @@ The tracker now indexes all 80 in-game challenges in eight groups, and a separat
 
 ## V5: voice-first map (private Gemini optional)
 
-The initial map contains no markers. Open Layers to choose one category; Show all is deliberate. Type a command or tap the microphone in supported browsers. Speech recognition may send audio to the browser provider; it requires explicit opt-in and permission. VicePilot does not store audio and typing is always available.
+The initial map contains no markers. Open Layers to choose one category; Show all is deliberate. Type a command or tap the microphone in supported browsers. Tap the microphone to begin browser speech recognition; the microphone tap is an opt-in and may trigger a browser permission dialog. Interim words appear in the editable command field as you speak. Tap again to stop, correct the text, then explicitly press Send. Speech never sends a command automatically. The browser speech provider may process your audio; VicePilot does not store it. Unsupported or denied speech falls back to typing or the phone keyboard microphone.
 
 Examples: "show all markers", "hide all markers", "show gas stations", "next meditation spot", "find the Kingfisher", "mark meditation A", "unmark meditation A", "mark all Kenton relics" (confirmed), "undo". Pin labels identify records in the current data snapshot; source identity is the stored stable ID. Ambiguous names display matching locations and never automatically change progress. The route remains manual; there is no GPS or console integration. Progress is held in this browser and can be backed up.
 

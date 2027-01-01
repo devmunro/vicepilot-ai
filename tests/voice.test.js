@@ -16,3 +16,12 @@ test('model cannot invent map ID or mutate progress',()=>{assert.equal(validateM
 test('Gemini requires private host and explicit free-tier flag; request bounded',()=>{assert.equal(geminiConfigured({VP_HOST:'0.0.0.0',VP_GEMINI_FREE_ONLY:'true',GEMINI_API_KEY:'x'.repeat(25)}),false);assert.throws(()=>validateVoiceRequest({question:'test'}))});
 test('mocked Gemini fixed host, no credentials in payload, validates returned IDs and caps requests',async()=>{let n=0;const env={VP_GEMINI_FREE_ONLY:'true',GEMINI_API_KEY:'x'.repeat(25)};const mock=async(url,options)=>{n++;assert.equal(new URL(url).hostname,'generativelanguage.googleapis.com');assert.ok(!options.body.includes(env.GEMINI_API_KEY));return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({action:'focus',id:n===1?'a':'fake'})}]}}]})}};const resolver=createGeminiResolver(env,mock,()=>100);const input=validateVoiceRequest({consent:true,question:'Kingfisher',candidates:places,layers});assert.equal((await resolver.resolve(input)).body.id,'a');assert.equal((await resolver.resolve(input)).body.action,'unknown');await resolver.resolve(input);await resolver.resolve(input);assert.equal((await resolver.resolve(input)).status,429);assert.equal(n,4)});
 test('supplementary source records are attributed and coordinates valid',()=>{const d=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url)));assert.equal(d.places.length,new Set(d.places.map(p=>p.id)).size);assert.ok(d.places.length>1000);assert.ok(d.attribution.includes('GTA6Help'));assert.ok(d.places.every(p=>Math.abs(p.x)<=16384&&Math.abs(p.y)<=16384&&p.sourceUrl.startsWith('https://gta6help.com/')));assert.equal(d.places.filter(p=>p.sourceCategory==='contact-cars').length,17)});
+
+test('nearest gas station asks for manual in-game position and unknown names are not invented',()=>{
+ const stations=[{id:'known',name:'Waning Sands Gas Station',layer:'shop',sourceCategory:'gas-stations',x:20,y:5,tags:['Waning Sands','Arrow Gas']}];
+ const ls=[{id:'help:gas-stations',name:'Gas stations'}];
+ const c={places:stations,layers:ls,labels:buildVoiceLabels(stations),state:{completed:[],current:null},activeLayers:new Set()};
+ assert.equal(parseVoiceCommand('show nearest gas station',c).kind,'needs-position');
+ assert.equal(parseVoiceCommand('show the Norfirst gas station',c).kind,'ambiguous');
+ assert.deepEqual(parseVoiceCommand('show Waning Sands gas station',c).ids,['known']);
+});

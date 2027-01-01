@@ -20,15 +20,31 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         page.on('pageerror',lambda e: errors.append(str(e)))
         page.on('dialog',lambda dialog:dialog.accept())
         page.add_init_script("""window.SpeechRecognition=class {
-          start(){this.onstart?.();this.onresult?.({results:[[{transcript:'show meditation spots'}]]});this.onend?.();}
+          start(){window.testSpeech=this;this.onstart?.();}
           stop(){this.onend?.();}
+          abort(){this.onend?.();}
         };""")
         page.goto(url)
         expect(page.locator('#place-count')).to_have_text('13,572',timeout=30000)
         expect(page.locator('#visible-count')).to_have_text('0')
         page.locator('#voice-mic').click()
+        expect(page.locator('#voice-mic')).to_have_attribute('aria-pressed','true')
+        page.evaluate("window.testSpeech.onresult({results:[[{transcript:'show meditation'}]]})")
+        expect(page.locator('#voice-query')).to_have_value('show meditation')
+        expect(page.locator('#visible-count')).to_have_text('0')
+        page.evaluate("window.testSpeech.onresult({results:[[{transcript:'show meditation spots'}]]})")
+        expect(page.locator('#voice-query')).to_have_value('show meditation spots')
+        expect(page.locator('#visible-count')).to_have_text('0')
+        page.locator('#voice-mic').click()
+        expect(page.locator('#voice-status')).to_contain_text('Edit your text, then Send')
+        expect(page.locator('#voice-mic')).to_have_attribute('aria-pressed','false')
+        page.locator('#voice-form button[type=submit]').click()
         expect(page.locator('#voice-status')).to_contain_text('Showing Meditation spots')
         assert int(page.locator('#visible-count').inner_text().replace(',',''))==11
+        page.locator('#voice-mic').click()
+        page.evaluate("window.testSpeech.onerror({error:'not-allowed'})")
+        expect(page.locator('#voice-status')).to_contain_text('Microphone blocked')
+        expect(page.locator('#voice-mic')).to_have_attribute('aria-pressed','false')
         def command(text):
             page.locator('#voice-query').fill(text)
             page.locator('#voice-form button[type=submit]').click()
@@ -36,6 +52,14 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         expect(page.locator('#visible-count')).to_have_text('13,572')
         command('hide all markers')
         expect(page.locator('#visible-count')).to_have_text('0')
+        command('show Waning Sands gas station')
+        expect(page.locator('.location-card')).to_be_visible()
+        expect(page.locator('.location-card')).to_contain_text('Waning Sands Gas Station')
+        command('hide all markers')
+        command('show nearest gas station')
+        expect(page.locator('#voice-status')).to_contain_text('Tap your in-game position')
+        page.locator('#set-position').click()
+        command('hide all markers')
         command('mark Kingfisher A')
         expect(page.locator('#visited-count')).to_have_text('1')
         a=page.evaluate("JSON.parse(localStorage.getItem('vicepilot.v1')).completed")
@@ -55,6 +79,8 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.screenshot(path=f'/tmp/vicepilot-v5-{viewport["width"]}.png')
         assert not errors,errors
+        assert page.locator('.quick-strip').count()==0
+        assert not page.locator('.right').is_visible()
         page.close()
       browser.close()
       print('Voice input stub + typed commands, layer clearing, correction, undo, reload, overview and layout passed on desktop and mobile.')
