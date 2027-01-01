@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction} from '../public/src/voice.js';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback} from '../public/src/voice.js';
 import {createGeminiResolver,validateVoiceRequest,geminiConfigured} from '../gemini.mjs';
 const places=[{id:'a',name:'Fishing Shacks',layer:'gang',sourceCategory:'illegal-operations',x:0,y:0,tags:['Kingfishers: Fishing Shacks','swamp north']},{id:'b',name:'Manatee Motel',layer:'gang',sourceCategory:'illegal-operations',x:10,y:10,tags:['Kingfishers: Manatee Motel','swamp south']},{id:'m',name:'Meditation',layer:'meditation',x:1,y:2,tags:[]},{id:'k',name:'Kenton relic 1',layer:'treasure',sourceCategory:'kenton-relics',x:2,y:3,tags:[]}];
 const layers=[{id:'help:illegal-operations',name:'Illegal operations'},{id:'meditation',name:'Meditation spots'},{id:'help:kenton-relics',name:'Kenton relics'}];
@@ -52,4 +52,35 @@ test('northernmost garage speech variants resolve the actual northernmost mapped
  const east=parseVoiceCommand('most eastern petrol station',c);assert.equal(actual.find(p=>p.id===east.ids[0]).x,Math.max(...actual.map(p=>p.x)));
  const west=parseVoiceCommand('westernmost garage',c);assert.equal(actual.find(p=>p.id===west.ids[0]).x,Math.min(...actual.map(p=>p.x)));
  assert.equal(parseVoiceCommand('the highest petrol station',c).kind,'ambiguous');
+});
+
+test('speech disfluencies and directional variations match actual mapped extrema',()=>{
+ const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places.filter(p=>p.sourceCategory==='gas-stations');
+ const ls=[{id:'help:gas-stations',name:'Gas stations'}];
+ const c={places:actual,layers:ls,labels:buildVoiceLabels(actual),state:{completed:[],current:null},activeLayers:new Set()};
+ for(const phrase of ['Uh show me the east east petrol station','um show me eastern petrol station please','eastest petrol station','east most garage','most east petrol station','east-most petrol station','east east garage']){
+  const result=parseVoiceCommand(phrase,c);assert.equal(result.kind,'focus',phrase);assert.deepEqual(result.ids,['O-gas-station-035'],phrase);assert.match(result.description,/Easternmost/);
+ }
+ for(const d of ['north','south','west']){
+  const r=parseVoiceCommand('uh show me the '+d+' '+d+' petrol station please',c);assert.equal(r.kind,'focus');
+  const axis=d==='west'?'x':'y';assert.equal(actual.find(p=>p.id===r.ids[0])[axis],Math[d==='north'?'max':'min'](...actual.map(p=>p[axis])));
+ }
+ assert.equal(parseVoiceCommand('show eastmost or westmost petrol station',c).kind,'ambiguous');
+ const relative={...c,state:{...c.state,current:{x:0,y:0}}};
+ const r=parseVoiceCommand('show the nearest petrol station east of me',relative);
+ const expected=actual.filter(p=>p.x>0).sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))[0];
+ assert.equal(r.ids[0],expected.id);assert.match(r.description,/east of your manual game pin/);
+ assert.equal(parseVoiceCommand('nearest easternmost petrol station',relative).kind,'ambiguous');
+ const named=[...actual,{id:'named',name:'Eastern Beach Petrol Station',x:-5000,y:2,sourceCategory:'gas-stations',tags:[]}];
+ const cn={...c,places:named,labels:buildVoiceLabels(named)};
+ assert.deepEqual(parseVoiceCommand('show Eastern Beach petrol station',cn).ids,['named']);
+});
+test('only unresolved navigation is eligible for consented Gemini; never a progress mutation or real choice',()=>{
+ const unknown={kind:'unknown'},failure={kind:'ambiguous',allowModel:true,ids:[]};
+ assert.equal(allowsModelFallback(failure,'show Norfirst gas station'),true);
+ assert.equal(allowsModelFallback(unknown,'find unusual arcade'),true);
+ for(const q of ['mark unknown','undo','correct one','remove that','complete this','I found it'])assert.equal(allowsModelFallback(unknown,q),false,q);
+ assert.equal(allowsModelFallback({...failure,ids:['a','b']},'find garage'),false);
+ assert.equal(allowsModelFallback({kind:'ambiguous',ids:[]},'highest petrol station'),false);
+ assert.equal(allowsModelFallback({kind:'focus',ids:['a']},'eastmost garage'),false);
 });

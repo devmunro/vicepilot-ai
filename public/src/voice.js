@@ -2,7 +2,16 @@
 import {matchesLayer, resolveLayerRequest} from './layers.js';
 import {distance} from './domain.js';
 const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,' ').trim();
-const STOP=new Set('i ve have already done completed complete marked mark found find show me the a an at near by in on of to for one location where is are can you please want need get go looking am trying this that spot'.split(' '));
+// Speech recognition often emits repeated cardinals and splits compound words.
+// Normalize only command fillers and clearly directional superlatives, not place names.
+export function normalizeVoice(input){
+ let s=norm(input).replace(/\b(?:uh|um|erm|hmm|please)\b/g,' ').replace(/\s+/g,' ').trim();
+ for(const d of ['north','south','east','west']){
+   s=s.replace(new RegExp('\\b(?:'+d+'\\s+'+d+'|'+d+'(?:ern)?\\s+most|most\\s+'+d+'(?:ern)?|'+d+'(?:ern)?(?:est|ist|most))\\b','g'),d+'most');
+ }
+ return s;
+}
+const STOP=new Set('i ve have already done completed complete marked mark found find show me the a an at near by in on of from to for one location where is are can you please want need get go looking am trying this that spot'.split(' '));
 const aliases=[
  [/\b(randy(?: s)?|collector cars?|contact cars?|vehicle requests?|spine the demand)\b/,'help:contact-cars'],
  [/\b(kingfishers?|illegal operations?)\b/,'help:illegal-operations'],
@@ -36,7 +45,7 @@ export function buildVoiceLabels(places){
  return labels;
 }
 export function voiceLayer(text,layers){
- const s=norm(text), match=aliases.find(([re,id])=>re.test(s)&&layers.some(l=>l.id===id));
+ const s=normalizeVoice(text), match=aliases.find(([re,id])=>re.test(s)&&layers.some(l=>l.id===id));
  if(match)return match[1];
  // UK conversational use: a bare garage / nearest garage means a petrol station.
  // Specific named, storage, parking and repair garages are not silently relabelled.
@@ -74,7 +83,7 @@ function exactTarget(s,places,layers,labels){
  return {choices:ranked.map(r=>r.p)};
 }
 export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers,lastSelected=null,mapCentre=null}){
- const s=norm(input);
+ const s=normalizeVoice(input);
  if(!s)return {kind:'unknown'};
  if(/\b(?:hide|turn off|disable|clear)\s+(?:all\s+)?(?:map\s+)?(?:markers?|pins?|layers?)\b/.test(s))return {kind:'layers',ids:[]};
  if(/\b(?:show|turn on|enable)\s+all\s+(?:map\s+)?(?:markers?|pins?|layers?)\b/.test(s))return {kind:'layers',ids:layers.map(l=>l.id)};
@@ -93,26 +102,41 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    return {kind:'ambiguous',ids:(r.choices||[]).map(p=>p.id),message:'Which precise location? Use its stable letter or open the pin. No progress changed.'};
  }
  const layer=voiceLayer(s,layers);
- const explicitNorth=/\b(?:northernmost|northernist|northmost|most northern|farthest north|furthest north|most northerly|topmost)\b/.test(s)||/\b(?:highest|top)\b.*\b(?:on|of|in) (?:the )?map\b/.test(s);
- const directions=[[explicitNorth,'Northernmost','y',-1],[/\b(?:southernmost|southernist|southmost|most southern|farthest south|furthest south|most southerly)\b/.test(s),'Southernmost','y',1],[/\b(?:easternmost|easternist|eastmost|most eastern|farthest east|furthest east|most easterly|rightmost)\b/.test(s),'Easternmost','x',-1],[/\b(?:westernmost|westernist|westmost|most western|farthest west|furthest west|most westerly|leftmost)\b/.test(s),'Westernmost','x',1]];
- const direction=directions.find(d=>d[0]);
- if(layer&&direction){
-   const [,label,axis,sign]=direction;
-   const pool=places.filter(p=>matchesLayer(p,layer)).sort((a,b)=>sign*(a[axis]-b[axis])||a.id.localeCompare(b.id));
+ const directions=[['north','Northernmost','y',-1],['south','Southernmost','y',1],['east','Easternmost','x',-1],['west','Westernmost','x',1]];
+ const explicit=directions.filter(([d])=>new RegExp('\\b(?:'+d+'most|(?:farthest|furthest) '+d+'|most '+d+'erly)\\b').test(s));
+ if(/\b(?:highest|top)\b.*\b(?:on|of|in) (?:the )?map\b|\btopmost\b/.test(s))explicit.push(directions[0]);
+ if(/\brightmost\b/.test(s))explicit.push(directions[2]);
+ if(/\bleftmost\b/.test(s))explicit.push(directions[3]);
+ // A single cardinal adjective before a category is a conversational extremum.
+ // Never reinterpret a qualifier such as "Eastern Beach" or a relative "east of me".
+ const relative=directions.find(([d])=>new RegExp('\\b'+d+'(?:ern)? (?:of (?:me|my (?:position|pin)|here)|from (?:me|here))\\b').test(s));
+ const directional=directions.filter(([d])=>new RegExp('\\b'+d+'(?:ern)?\\b').test(s));
+ const bareDirectional=layer&&!relative&&directional.length===1&&!/\b(?:all|stations|garages|pumps|spots|locations|markers|pins)\b/.test(s)&&(()=>{
+   const [d]=directional[0],a=aliases.find(([,id])=>id===layer);
+   let rest=s.replace(new RegExp('\\b'+d+'(?:ern)?\\b'),' ');
+   if(a)rest=rest.replace(a[0],' ');
+   else rest=rest.replace(/\bgarages?\b/,' ');
+   return rest.split(' ').filter(w=>w&&!STOP.has(w)&&!['garage','garages','map','display','locate','give','us','tell','about','take','navigate','direct','point','right','okay','yeah','turn'].includes(w)).length===0;
+ })();
+ const direction=explicit.length===1?explicit[0]:!explicit.length&&bareDirectional?directional[0]:null;
+ if(explicit.length>1||explicit.length&&(/\b(?:nearest|closest|nearby|near me)\b/.test(s)||relative))return {kind:'ambiguous',ids:[],message:'Choose one direction or ask for the nearest location.'};
+ if(layer&&direction&&!relative){
+   const [_,label,axis,sign]=direction;
+   const pool=places.filter(p=>matchesLayer(p,layer)&&Number.isFinite(p[axis])).sort((a,b)=>sign*(a[axis]-b[axis])||a.id.localeCompare(b.id));
    return pool.length?{kind:'focus',ids:[pool[0].id],layers:[layer],description:label+' mapped '+(layer==='help:gas-stations'?'petrol station':'location')+' (not elevation)'}:{kind:'ambiguous',ids:[],message:'No mapped locations found.'};
  }
  if(layer==='help:gas-stations'&&/\b(?:highest|elevation|altitude|tallest)\b/.test(s))return {kind:'ambiguous',ids:[],message:'Petrol station elevation is not mapped. Say northernmost for the top of the map, or nearest for distance.'};
- if(/\b(next|another|nearest|closest|nearby)\b/.test(s)||/\bnear me\b/.test(s)){
+ if(relative||/\b(next|another|nearest|closest|nearby)\b/.test(s)||/\bnear me\b/.test(s)){
    const ids=layer?[layer]:[...activeLayers];if(!ids.length)return {kind:'unknown'};
-   const nearest=/\b(nearest|closest|nearby|near me)\b/.test(s);
+   const nearest=!!relative||/\b(nearest|closest|nearby|near me)\b/.test(s);
    const unvisited=/\b(next|another|unvisited|remaining|not found|not completed)\b/.test(s);
    const origin=state.current||(nearest?mapCentre:null);
    if(nearest&&!origin)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
-   const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id)));
+   const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id))&&(!relative||relative[3]*(p[relative[2]]-origin[relative[2]])<0));
    pool.sort((a,b)=>origin?distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
    if(!pool.length)return {kind:'ambiguous',ids:[],message:unvisited?'No unvisited locations remain in that selection.':'No mapped locations found.'};
    const name=layer==='help:gas-stations'?'petrol station':'location';
-   const description=nearest?(state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
+   const description=relative?('Nearest '+name+' '+relative[0]+' of '+(state.current?'your manual game pin':'map centre (not PS5 position)')):nearest?(state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
    return {kind:'focus',ids:[pool[0].id],layers:ids,description};
  }
  if(layer==='help:gas-stations'&&/\bgarages?\b/.test(s)&&!/(?:parking|storage|repair|mod|mechanic)/.test(s)&&!(/\b(?:gas|petrol|fuel) station\b/.test(s)))return {kind:'layers',ids:[layer]};
@@ -120,13 +144,17 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
  const ranked=voiceCandidates(s,places,layers,labels);
  if(layer==='help:gas-stations'&&/\b(gas|petrol|fuel) station\b/.test(s)){
    const qualifiers=s.split(' ').filter(w=>!STOP.has(w)&&!['gas','petrol','fuel','station','stations','turn','display','map','pump','pumps','give','us','tell','about','some','garage','garages','should','that','so'].includes(w));
-   if(qualifiers.length&&!qualifiers.some(w=>places.some(p=>matchesLayer(p,layer)&&norm([p.name,...(p.tags||[])].join(' ')).split(' ').includes(w))))return {kind:'ambiguous',ids:[],message:'I could not find that named gas station. Try "show gas stations" or "show nearest gas station".'};
+   if(qualifiers.length&&!qualifiers.some(w=>places.some(p=>matchesLayer(p,layer)&&norm([p.name,...(p.tags||[])].join(' ')).split(' ').includes(w))))return {kind:'ambiguous',ids:[],allowModel:true,message:'I could not find that named gas station. Try "show gas stations" or "show nearest gas station".'};
  }
  if(layer&&/^(?:show|turn on|display|map)\b/.test(s)&&/\b(?:all|spots|stations|ranges|markers|pins|locations|cars|vehicles|races|flamingos|banks|safes|hoops|stunts)\b/.test(s)&&!/(?:near|north|south|east|west|swamp)/.test(s))return {kind:'layers',ids:[layer]};
  if(ranked[0]?.score>=500&&(ranked[1]?.score??0)<ranked[0].score)return {kind:'focus',ids:[ranked[0].p.id],layers:layer?[layer]:[],description:'Matching community location'};
  if(layer&&(generic&&s.split(' ').length<=5||!ranked.length||s.split(' ').length<=3)&&!/(?:near|north|south|east|west|swamp)/.test(s))return {kind:'layers',ids:[layer]};
  if(ranked.length&&ranked[0].score>=22)return {kind:'ambiguous',ids:ranked.slice(0,6).map(r=>r.p.id),message:'Possible matches. Choose the correct in-game location.'};
  return {kind:'unknown',candidates:ranked.map(r=>r.p.id)};
+}
+export function allowsModelFallback(command,input){
+ return (command.kind==='unknown'||command.kind==='ambiguous'&&command.allowModel===true&&!command.ids?.length)&&
+ !/\b(?:mark|unmark|complete|completed|remove|undo|revert|delete|correct|change|done|found)\b/.test(normalizeVoice(input));
 }
 export function applyProgress(completed,command,places){
  if(command.kind!=='progress')return [...completed];const known=new Set(places.map(p=>p.id)),done=new Set(completed);

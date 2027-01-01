@@ -46,6 +46,13 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
     assert page.evaluate("()=>document.cookie.includes('__Host-vp-access')")==False
     result=page.evaluate("""async()=>await (await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'fictional game place',consent:true,candidates:[{id:'L538',name:'Game landmark',tags:[]}],layers:[]})})).json()""")
     assert result=={'action':'focus','id':'L538'},result
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.locator('#voice-query').fill('show the Norfirst gas station')
+    with page.expect_response(lambda r:r.url.endswith('/api/voice') and r.request.method=='POST') as event:
+      page.locator('#voice-form button[type=submit]').click()
+    assert event.value.ok,event.value.status
+    expect(page.locator('#voice-status')).to_contain_text('AI selected a community location')
+    expect(page.locator('.location-card')).to_be_visible()
     page.reload();expect(page.locator('#place-count')).to_have_text('13,572')
     assert page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
     page.goto(origin+'/api/unlock');page.get_by_role('button',name='Lock AI').click()

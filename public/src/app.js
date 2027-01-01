@@ -1,17 +1,17 @@
 import {CATEGORIES,COLORS,GUIDES,DEFAULT_STATE,normalize,filterPlaces,buildRoute,guideAnswer,formatDistance,distance,worldToGame} from './domain.js';
-import {PilotMap} from './map.js?v=5.2.1';
-import {iconSvg,iconForPlace} from './icons.js?v=5.2.1';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,voiceCandidates,validateModelAction} from './voice.js?v=5.2.1';
-import {installVoiceInput} from './voice-input.js?v=5.2.1';
+import {PilotMap} from './map.js?v=5.2.2';
+import {iconSvg,iconForPlace} from './icons.js?v=5.2.2';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,voiceCandidates,validateModelAction,allowsModelFallback} from './voice.js?v=5.2.2';
+import {installVoiceInput} from './voice-input.js?v=5.2.2';
 import {photoUrl} from './photos.js';
-import {OPEN_SOURCE,QUICK_LAYERS,normalizeImported,layerCatalogue,matchesLayer,selectLayers,nearestUnvisitedLayerStops,pinStyle,relatedChallenges,resolveLayerRequest} from './layers.js?v=5.2.1';
+import {OPEN_SOURCE,QUICK_LAYERS,normalizeImported,layerCatalogue,matchesLayer,selectLayers,nearestUnvisitedLayerStops,pinStyle,relatedChallenges,resolveLayerRequest} from './layers.js?v=5.2.2';
 const $=id=>document.getElementById(id);
 const h=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uuid=()=>globalThis.crypto?.randomUUID?.()||Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 const storageKey='vicepilot.v1'; const tabs=[['map','⌖','Map'],['guide','✦','Guide'],['progress','◫','Track'],['route','⇢','Route'],['captures','▣','Captures']];
 let places=[],state=structuredClone(DEFAULT_STATE),map,tab='map',category='Explore',query='',hideDone=false,selected=null,answer=null,guideQuestion='',guideMode='offline',busy=false,activeCapture=null,provider={configured:false,vision:false},toastTimer;
 let layers=[],layerIndex=new Map(),activeLayers=new Set(),panelOpen=false,progressView='challenges',photoRefs={},expandedGroups=new Set(['Challenges','Collectibles']),expandedChallengeGroups=new Set();
-let voiceLabels=new Map(),voiceHistory=[],voiceGeminiConsent=false,placeById=new Map(),filterCache=null;
+let voiceLabels=new Map(),voiceHistory=[],voiceGeminiConsent=false,voiceRequestVersion=0,placeById=new Map(),filterCache=null;
 const sourceLink=(url,label)=>'<a class="source-link" href="'+h(url)+'" target="_blank" rel="noopener noreferrer">'+h(label)+' ↗</a>';
 const byId=id=>placeById.get(id);
 const placeName=p=>p.sourceCategory==='gas-stations'&&/^atm\b/i.test(p.name)?p.sourceName||p.name:p.name;
@@ -64,13 +64,14 @@ async function ask(q){q=q.trim().slice(0,500);if(!q)return;guideQuestion=q;const
  say('Guide answer ready')}
 async function runVoice(q){
  q=String(q).trim().slice(0,500);if(!q||!map)return;
- const status=$('voice-status');const context={places,layers,labels:voiceLabels,state,activeLayers,lastSelected:selected,mapCentre:worldToGame(map.center)};
+ const version=++voiceRequestVersion;const status=$('voice-status');const context={places,layers,labels:voiceLabels,state,activeLayers,lastSelected:selected,mapCentre:worldToGame(map.center)};
  let command=parseVoiceCommand(q,context);
- if(command.kind==='unknown'&&provider.unlock&&!provider.gemini){status.replaceChildren(document.createTextNode('For AI, '));const a=document.createElement('a');a.href='./api/unlock';a.textContent='unlock Gemini';status.append(a);return;}
- if(command.kind==='unknown'&&provider.gemini&&voiceGeminiConsent===false){voiceGeminiConsent=confirm('Allow Gemini to interpret game commands that the offline resolver cannot match? Only the command and a small list of in-game candidates are sent. Free-tier inputs may be used by Google to improve its products. No audio, progress history or account data is sent.');}
- if(command.kind==='unknown'&&provider.gemini&&voiceGeminiConsent){
+ const modelEligible=allowsModelFallback(command,q);
+ if(modelEligible&&provider.unlock&&!provider.gemini){status.replaceChildren(document.createTextNode('For AI, '));const a=document.createElement('a');a.href='./api/unlock';a.textContent='unlock Gemini';status.append(a);return;}
+ if(modelEligible&&provider.gemini&&voiceGeminiConsent===false){voiceGeminiConsent=confirm('Allow Gemini to interpret game commands that the offline resolver cannot match? Only the command and a small list of in-game candidates are sent. Free-tier inputs may be used by Google to improve its products. No audio, progress history or account data is sent.');}
+ if(modelEligible&&provider.gemini&&voiceGeminiConsent){
    const ranked=voiceCandidates(q,places,layers,voiceLabels,{weak:true}).map(r=>r.p);
-   if(ranked.length){try{status.textContent='Interpreting game command…';const response=await fetch('./api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,consent:true,candidates:ranked.map(p=>({id:p.id,name:p.name,area:p.area||'',type:p.type||'',tags:p.tags.slice(0,6)})),layers:layers.map(l=>({id:l.id,name:l.name}))})});if(response.ok){const data=await response.json();command=validateModelAction(data,ranked,layers)||command;}else status.textContent='Gemini unavailable. Try a more specific location.';}catch{status.textContent='Gemini unavailable. Try a more specific location.';}}
+   if(ranked.length){try{status.textContent='Interpreting game command…';const response=await fetch('./api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,consent:true,candidates:ranked.map(p=>({id:p.id,name:p.name,area:p.area||'',type:p.type||'',tags:p.tags.slice(0,6)})),layers:layers.map(l=>({id:l.id,name:l.name}))})});if(version!==voiceRequestVersion)return;if(response.ok){const data=await response.json();if(version!==voiceRequestVersion)return;command=validateModelAction(data,ranked,layers)||command;}else status.textContent='Gemini unavailable. Try a more specific location.';}catch{if(version!==voiceRequestVersion)return;status.textContent='Gemini unavailable. Try a more specific location.';}}
  }
  if(command.kind==='undo'){
    const before=voiceHistory.pop();if(!before){status.textContent='No voice progress change to undo.';return;}
@@ -87,6 +88,7 @@ async function runVoice(q){
    if(command.layers?.length)setLayers(command.layers);
    const p=byId(command.ids[0]);if(p){selectPlace(p.id);map.focus(p,{upper:window.innerWidth<=760,overview:true});status.textContent=command.description+': '+(voiceLabels.get(p.id)?.display||placeName(p));return;}
  }
+ if(command.kind==='ambiguous'&&!command.ids?.length){selected=null;answer=null;tab='map';nav();openTools(false);render();updateMap();status.textContent=command.message;return;}
  if(command.kind==='ambiguous'){selected=null;answer={kind:'places',title:'Choose a location',body:command.message,steps:[],locations:command.ids,source:OPEN_SOURCE};tab='guide';nav();render();updateMap();openTools(true);status.textContent=command.message;return;}
  await ask(q);openTools(true);status.textContent=answer?.title||'Search complete';
 }
