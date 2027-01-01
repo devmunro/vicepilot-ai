@@ -1,8 +1,8 @@
 import {CATEGORIES,COLORS,GUIDES,DEFAULT_STATE,normalize,filterPlaces,buildRoute,guideAnswer,formatDistance,distance} from './domain.js';
 import {PilotMap} from './map.js';
 import {iconSvg,iconForPlace} from './icons.js';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,voiceCandidates,validateModelAction} from './voice.js';
-import {installVoiceInput} from './voice-input.js';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,voiceCandidates,validateModelAction} from './voice.js?v=5.1.1';
+import {installVoiceInput} from './voice-input.js?v=5.1.1';
 import {photoUrl} from './photos.js';
 import {OPEN_SOURCE,QUICK_LAYERS,normalizeImported,layerCatalogue,matchesLayer,selectLayers,nearestUnvisitedLayerStops,pinStyle,relatedChallenges,resolveLayerRequest} from './layers.js';
 const $=id=>document.getElementById(id);
