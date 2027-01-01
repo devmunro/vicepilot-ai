@@ -5,7 +5,7 @@ import {drawIcon} from './icons.js';
 export class PilotMap{
   constructor(canvas,tiles,{onPick,onPosition}){
     this.canvas=canvas;this.ctx=canvas.getContext('2d');this.tiles=new Set(tiles.map(t=>t.join(':')));this.onPick=onPick;this.onPosition=onPosition;
-    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.frame=0;this.pointers=new Map();this.hit=[];
+    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.markerBuckets=new Map();this.markerById=new Map();this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.frame=0;this.pointers=new Map();this.hit=[];
     new ResizeObserver(()=>this.resize()).observe(canvas);
     canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoomBy(e.deltaY<0?.5:-.5,e.offsetX,e.offsetY)},{passive:false});
     canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY,startX:e.offsetX,startY:e.offsetY});if(this.pointers.size===2){this.pinch=this.span();this.dragged=true;}else this.dragged=false;});
@@ -28,11 +28,14 @@ export class PilotMap{
   zoomBy(d,x=this.width/2,y=this.height/2){const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
   fitWorld(){this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){this.fitWorld();this.schedule()}
   focus(p,{upper=false,overview=false}={}){this.center=gameToWorld(p);this.zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)this.center.y+=this.height*.23/this.scale;this.clamp();this.schedule()}
-  setState(state){Object.assign(this,state);this.schedule()}
+  setState(state){
+    if(state.markers&&state.markers!==this.markers){this.markerBuckets=new Map();this.markerById=new Map();for(const p of state.markers){const w=gameToWorld(p);const gx=Math.floor(w.x/32),gy=Math.floor(w.y/32),key=gx+':'+gy;const entry={p,w};if(!this.markerBuckets.has(key))this.markerBuckets.set(key,[]);this.markerBuckets.get(key).push(entry);this.markerById.set(p.id,entry);}}
+    Object.assign(this,state);this.schedule()
+  }
   schedule(){if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;this.draw()})}
   tile(z,x,y){const key=[z,x,y].join(':');if(!this.tiles.has(key))return null;if(this.cache.has(key))return this.cache.get(key);if(this.cache.size>300){const oldest=this.cache.keys().next().value;this.cache.delete(oldest);}
     const img=new Image();img.onload=()=>this.schedule();img.onerror=()=>{img.failed=true};img.src=new URL('../tiles/'+z+'/'+x+'-'+y+'.jpg',import.meta.url).href;this.cache.set(key,img);return img;}
-  draw(){const c=this.ctx,w=this.width,h=this.height;if(!w||!h)return;c.clearRect(0,0,w,h);c.fillStyle='#152d3a';c.fillRect(0,0,w,h);
+  draw(){const c=this.ctx,w=this.width,h=this.height;if(!w||!h)return;c.clearRect(0,0,w,h);c.fillStyle='#2d8ba5';c.fillRect(0,0,w,h);
     const z=Math.max(0,Math.min(4,Math.floor(this.zoom+.25)));const tileW=256/(2**z);const tl=this.screenToWorld(0,0),br=this.screenToWorld(w,h);const startX=Math.max(0,Math.floor(tl.x/tileW)),endX=Math.min(4*(2**z)-1,Math.floor(br.x/tileW)),startY=Math.max(0,Math.floor(tl.y/tileW)),endY=Math.min(4*(2**z)-1,Math.floor(br.y/tileW));
     c.imageSmoothingEnabled=true;
     // Coarse parent fallback makes movement smooth while new native tiles load.
@@ -43,12 +46,15 @@ export class PilotMap{
     // Route is a schematic straight-line order, not road navigation.
     if(this.route.length){const all=this.current?[this.current,...this.route]:this.route;c.beginPath();all.forEach((p,i)=>{const s=this.worldToScreen(gameToWorld(p));i?c.lineTo(s.x,s.y):c.moveTo(s.x,s.y)});c.lineWidth=3;c.strokeStyle='#f5c25b';c.setLineDash([8,6]);c.stroke();c.setLineDash([]);}
     this.hit=[];const grid=new Map(), cell=this.zoom<2?42:this.zoom<3?30:18;const force=new Set([this.selected,...this.route.map(p=>p.id)]);
-    for(const p of this.markers){let s=this.worldToScreen(gameToWorld(p));if(s.x<-20||s.y<-20||s.x>w+20||s.y>h+20)continue;if(force.has(p.id))continue;
+    const margin=20/this.scale;
+    const gx0=Math.max(0,Math.floor((tl.x-margin)/32)),gx1=Math.min(32,Math.floor((br.x+margin)/32)),gy0=Math.max(0,Math.floor((tl.y-margin)/32)),gy1=Math.min(32,Math.floor((br.y+margin)/32));
+    for(let gy=gy0;gy<=gy1;gy++)for(let gx=gx0;gx<=gx1;gx++)for(const {p,w:world} of this.markerBuckets.get(gx+':'+gy)||[]){
+      const s=this.worldToScreen(world);if(s.x<-20||s.y<-20||s.x>w+20||s.y>h+20||force.has(p.id))continue;
       const key=Math.floor(s.x/cell)+':'+Math.floor(s.y/cell);const group=grid.get(key);group?group.count++:grid.set(key,{p,s,count:1});
     }
     const drawPin=(p,s,count=1,forceDraw=false)=>{const selected=p.id===this.selected,done=this.done.has(p.id),r=selected?14:count>1?13:forceDraw?12:10;const style=pinStyle(p);c.beginPath();c.arc(s.x,s.y,r,0,Math.PI*2);c.fillStyle=done?'#304b4b':p.colour||style.colour;c.fill();c.lineWidth=selected?3:2;c.strokeStyle=selected?'#fff':'#12222e';c.stroke();{c.fillStyle=done?'#b8f3df':'#10232d';c.font='bold '+(count>1?10:13)+'px system-ui';c.textAlign='center';c.textBaseline='middle';if(done||count>1)c.fillText(done?'✓':count>99?'99+':String(count),s.x,s.y);else drawIcon(c,p,s.x,s.y,r*1.5);}this.hit.push({p,s});};
     for(const {p,s,count}of grid.values())drawPin(p,s,count);
-    for(const p of this.markers.filter(p=>force.has(p.id)))drawPin(p,this.worldToScreen(gameToWorld(p)),1,true);
+    for(const id of force){const entry=this.markerById.get(id);if(entry)drawPin(entry.p,this.worldToScreen(entry.w),1,true);}
     if(this.current){const s=this.worldToScreen(gameToWorld(this.current));c.beginPath();c.arc(s.x,s.y,12,0,Math.PI*2);c.fillStyle='#4ee4d8';c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(s.x,s.y,4,0,Math.PI*2);c.fillStyle='#10222d';c.fill();}
   }
 }

@@ -109,3 +109,7 @@ The static GitHub Pages preview uses offline parsing only. Browser speech recogn
 ### Additional data
 
 scripts/import-gta6help.py imports selected factual community markers from [GTA6Help](https://gta6help.com/map/data/) under CC BY 4.0, adapted with stable source IDs, category mapping, and conservative 18 metre same-layer matching, or a unique exact name within 200 m (source coordinates retained for comparison). It retains existing progress IDs for overlays and preserves source URLs and source verification labels. Source photo links are external (not copied). The open community map is not official and reports may be incomplete, duplicated across sources or differ from achievement totals. Existing Open GTA 6 Map / GTADB credits apply; Jean Ropke and GTA Base are UX/guide references only, not copied source code or media. Refresh from the same input only after reviewing changes and IDs. The local JSON catalogue is dependency-free and read-only; progress and model actions are separate. SQL can be introduced when authenticated cross-device sync is required; it is unnecessary for single-user offline markers.
+
+## Private mobile deployment and map layout
+
+See [VERCEL.md](VERCEL.md) for a production-only private Vercel Gemini backend. A collapsible vertical icon rail leaves the map dominant; marker rendering uses spatial buckets, and repeated filters are cached. GitHub Pages remains browser-speech and local-command only.

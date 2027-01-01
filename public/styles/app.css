@@ -115,3 +115,41 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 .map-footer #position-text[hidden],.map-footer #route-footer{display:none}
 .quick-strip{display:none!important}
 @media(max-width:760px){.voice-console{grid-template-columns:44px minmax(0,1fr) auto auto}.voice-go{font-size:13px;padding:0 9px}.voice-console p{font-size:10px;line-height:1.2}.attribution{font-size:8px}}
+
+/* V5.2 — map-dominant, warm charcoal and restrained original game-category pictograms. */
+:root{--bg:#242523;--surface:#2e302e;--surface-2:#3b3c38;--border:#565751;--text:#f7f7f1;--muted:#d0d0c4;--mint:#a4e3cf;--focus:#ffe098;--top:52px;--nav:56px}
+.topbar,.mobile-nav{background:#272925f7;border-color:#555750}.brand-accent{color:#f9b0b5}.logo{background:#343a34;border-color:#62685d}
+.head-actions select,.head-actions .ghost{background:#343732;border-color:#60645a;color:#f2f3eb}
+.mobile-nav .nav-button{color:#d0d3c9;border-radius:7px}.mobile-nav .nav-button.active{background:#384a40;border-color:#6b9b84;color:#c2f4de}
+.voice-console{border-color:#6a6d61;background:#30322df5;box-shadow:0 3px 12px #18221d55;top:10px;border-radius:10px}
+.voice-console input{color:#fff}.voice-console input::placeholder{color:#d6d8cc}.voice-console p{color:#dcded3}
+.voice-mic{background:#f5a8ae;color:#2b2728;border-color:#f5b9bb}.voice-go,.voice-undo{background:#45483f;border-color:#74796a;color:#f9faf2}
+.voice-mic[data-recording=true]{background:#ff7f8b;color:#282323}.voice-mic[data-unavailable=true]{background:#45483f;color:#d1d4c8}
+.map-title{display:none!important}.map-actions{top:98px;left:10px;right:10px}.map-actions .button,.map-zoom button,.rail-toggle{background:#30332dee;border:1px solid #71766a;color:#f6f6ef;box-shadow:0 2px 7px #151b1855;border-radius:8px}
+#open-layers{background:#c9ddc5!important;border-color:#d5e0cf;color:#28352c!important;min-height:44px;box-shadow:none}
+.map-zoom{top:151px;right:10px;gap:5px}
+.quick-rail{position:absolute;z-index:4;top:151px;left:10px;bottom:25px;display:flex;flex-direction:column;gap:5px;align-items:flex-start;pointer-events:none}
+.rail-toggle{width:44px;height:44px;display:grid;place-items:center;pointer-events:auto;flex:none}.rail-toggle[aria-expanded=false] svg{transform:scaleX(-1)}
+.quick-rail .filters{position:relative;inset:auto!important;display:flex;flex-direction:column;align-items:flex-start;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0;gap:4px;max-width:48px;height:auto;max-height:100%;pointer-events:auto}
+.quick-rail .filters[hidden]{display:none!important}
+.quick-rail .chip{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:#30332dee;border:1px solid #73776b;border-radius:8px;box-shadow:none;flex:none}
+.quick-rail .quick-icon{width:27px;height:27px}.quick-rail .quick-icon svg{width:24px;height:24px}
+.quick-rail .chip.active{background:#c5e6d2;border-color:#e2f7e9;color:#273c2e;outline:1px solid #263f34}.quick-rail .chip.active .quick-icon{color:#223e33}
+.layer-drawer,.right{background:#292c28f7;border-color:#60685b;box-shadow:0 6px 20px #20251f44;border-radius:10px;top:151px}
+.layer-drawer{left:63px;max-width:calc(100% - 74px)}.right{right:10px}
+.layer-toggle,.layer-progress,.card,.result,.challenge-group,.location-card,.notice,.segmented{background:#343831;border-color:#62695e;color:#f5f5ed}
+.layer-toggle[aria-pressed=true],.segmented button[aria-pressed=true]{background:#3e5444;border-color:#a1d8b6;color:#e8ffef}
+.layer-dot,.location-symbol,.no-photo,.drawer-results{background:#2d332d;border-color:#626b5e;color:var(--layer,var(--mint))}
+.icon-button,.only,.button.secondary{background:#42473e;border-color:#71796a;color:#f5f5ee}.button{background:#c7e5cf;color:#294033}
+.attribution{background:#292d27b9;text-align:left;color:#e9eee3}.attribution a{color:#c3ead2}
+.map-footer #position-text{background:#2e342dce;color:#f1f5ec}
+@media(max-width:760px){:root{--top:49px;--nav:55px}
+ .topbar{padding:0 8px}.voice-console{top:7px;width:calc(100% - 16px)}
+ .map-actions{top:86px;left:8px;right:8px}.map-zoom{top:138px;right:8px}
+ .quick-rail{top:138px;left:8px;bottom:23px}
+ .layer-drawer{top:138px;left:59px;right:8px;max-width:none;border-radius:12px}
+ .right{top:auto;right:8px;left:8px;max-height:65%}.right[data-mode=location]{max-height:45%}
+ .voice-console p{font-size:10px}.mobile-nav .nav-button{min-height:44px}
+}
+
+.map-card,.map-stage{background:#2d8ba5}

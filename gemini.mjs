@@ -13,7 +13,16 @@ export function validateVoiceRequest(input){
  return {question:input.question,candidates,layers};
 }
 export function createGeminiResolver(env,providerFetch=fetch,now=Date.now){
- const enabled=geminiConfigured(env);const times=[];let active=false;
+ return createResolver(env,geminiConfigured(env),providerFetch,now);
+}
+// The Vercel adapter must independently prove its production-only, protected configuration
+// and authenticate every invocation. This factory is intentionally not used by server.mjs.
+export function createProtectedGeminiResolver(env,protectedDeployment,providerFetch=fetch,now=Date.now){
+ const enabled=protectedDeployment===true&&env.VERCEL==='1'&&env.VERCEL_ENV==='production'&&env.VP_VERCEL_PROTECTED==='true'&&env.VP_GEMINI_FREE_ONLY==='true'&&typeof env.GEMINI_API_KEY==='string'&&env.GEMINI_API_KEY.length>20;
+ return createResolver(env,enabled,providerFetch,now);
+}
+function createResolver(env,enabled,providerFetch,now){
+const times=[];let active=false;
  return {configured:enabled,async resolve(input){
     if(!enabled)return {status:503,body:{error:'Private Gemini not configured'}};
     const t=now();while(times.length&&t-times[0]>=86400000)times.shift();

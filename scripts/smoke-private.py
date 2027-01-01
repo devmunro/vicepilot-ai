@@ -1,0 +1,56 @@
+"""Private HTTPS web-handler smoke test using fake secrets and mocked Gemini (no real API calls)."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import tempfile, socket, subprocess, os, time, urllib.request, ssl
+ROOT=Path(__file__).resolve().parents[1]
+with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
+origin=f'https://localhost:{port}'
+with tempfile.TemporaryDirectory() as tmp:
+ tmp=Path(tmp)
+ subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-keyout',str(tmp/'key.pem'),'-out',str(tmp/'cert.pem')],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ server_source="""
+import https from 'node:https';import fs from 'node:fs';import path from 'node:path';import {Readable} from 'node:stream';
+import {createPrivateHandlers} from './vercel-private.mjs';
+const root=path.resolve('public'),origin=process.env.VP_PUBLIC_ORIGIN;
+const runtime=createPrivateHandlers(process.env,async(_url,options)=>{const request=JSON.parse(options.body);const input=JSON.parse(request.contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({action:'focus',id:input.candidates[0].id})}]}}]})};});
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.json':'application/json','.svg':'image/svg+xml'};
+https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSync(process.env.TEST_CERT)},async(req,res)=>{
+ const u=new URL(req.url,origin);
+ try{
+  const fn={'/api/unlock':'unlock','/api/status':'status','/api/voice':'voice'}[u.pathname];
+  if(fn){const params={method:req.method,headers:req.headers};if(req.method==='POST'){params.body=Readable.toWeb(req);params.duplex='half';}const response=await runtime[fn](new Request(u,params));res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;}
+  const file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!file.startsWith(root+'/'))throw Error();
+  const data=fs.readFileSync(file);res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(data);
+ }catch{res.writeHead(404);res.end('Not found');}
+}).listen(Number(process.env.TEST_PORT),'127.0.0.1');
+"""
+ token='synthetic_mobile_test_'+ 'x'*32
+ env={**os.environ,'TEST_PORT':str(port),'TEST_KEY':str(tmp/'key.pem'),'TEST_CERT':str(tmp/'cert.pem'),'VERCEL':'1','VERCEL_ENV':'production','VP_GEMINI_FREE_ONLY':'true','VP_VERCEL_PROTECTED':'true','VP_PUBLIC_ORIGIN':origin,'VP_ACCESS_TOKEN':token,'GEMINI_API_KEY':'synthetic_provider_key_'+ 'y'*30}
+ with subprocess.Popen(['node','--input-type=module','-e',server_source],cwd=ROOT,env=env,stdout=subprocess.DEVNULL) as server:
+  try:
+   for _ in range(50):
+    try:urllib.request.urlopen(origin+'/api/status',context=ssl._create_unverified_context(),timeout=.5);break
+    except Exception:time.sleep(.15)
+   with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
+    ctx=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,ignore_https_errors=True)
+    page=ctx.new_page();page.goto(origin+'/api/unlock')
+    expect(page.get_by_role('heading',name='VicePilot private AI')).to_be_visible()
+    page.get_by_label('Access token').fill(token)
+    page.get_by_role('button',name='Unlock AI').click()
+    expect(page.locator('#voice-query')).to_be_visible()
+    expect(page.locator('#place-count')).to_have_text('13,572',timeout=30000)
+    status=page.evaluate("async()=>await (await fetch('/api/status')).json()");assert status['gemini'] is True,status
+    session=[c for c in ctx.cookies() if c['name']=='__Host-vp-access'][0]
+    assert session['secure'] and session['httpOnly'] and session['sameSite']=='Strict'
+    assert page.evaluate("()=>document.cookie.includes('__Host-vp-access')")==False
+    result=page.evaluate("""async()=>await (await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'fictional game place',consent:true,candidates:[{id:'L538',name:'Game landmark',tags:[]}],layers:[]})})).json()""")
+    assert result=={'action':'focus','id':'L538'},result
+    page.reload();expect(page.locator('#place-count')).to_have_text('13,572')
+    assert page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
+    page.goto(origin+'/api/unlock');page.get_by_role('button',name='Lock AI').click()
+    expect(page.locator('#voice-query')).to_be_visible()
+    assert not page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
+    b.close()
+    print('Private HTTPS mobile unlock, redirect, HttpOnly session persistence, mocked /api/voice and lock passed.')
+  finally:server.terminate()
