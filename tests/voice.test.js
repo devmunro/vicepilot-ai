@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback,bestLayerForPlace,nearbyDiscoveries} from '../public/src/voice.js';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback,bestLayerForPlace,nearbyDiscoveries,modelCandidates,normalizeVoice} from '../public/src/voice.js';
 import {createGeminiResolver,validateVoiceRequest,geminiConfigured} from '../gemini.mjs';
 const places=[{id:'a',name:'Fishing Shacks',layer:'gang',sourceCategory:'illegal-operations',x:0,y:0,tags:['Kingfishers: Fishing Shacks','swamp north']},{id:'b',name:'Manatee Motel',layer:'gang',sourceCategory:'illegal-operations',x:10,y:10,tags:['Kingfishers: Manatee Motel','swamp south']},{id:'m',name:'Meditation',layer:'meditation',x:1,y:2,tags:[]},{id:'k',name:'Kenton relic 1',layer:'treasure',sourceCategory:'kenton-relics',x:2,y:3,tags:[]}];
 const layers=[{id:'help:illegal-operations',name:'Illegal operations'},{id:'meditation',name:'Meditation spots'},{id:'help:kenton-relics',name:'Kenton relics'}];
@@ -175,7 +175,7 @@ test('global icon reset synonyms are explicit and western descriptive clues use 
 test('Southface ASR, repeated direction and most south all select the actual southernmost mapped petrol station',()=>{
  const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places.filter(p=>p.sourceCategory==='gas-stations');
  const c={places:actual,layers:[{id:'help:gas-stations',name:'Gas stations'},{id:'hoop',name:'Basketball hoops'}],labels:buildVoiceLabels(actual),state:{completed:[],current:null},activeLayers:new Set()};
- for(const q of ['go to the Southface petrol station','go to the southmost south petrol station','most south petrol station','south face garage']){
+ for(const q of ['go to the Southface petrol station','go to the southmost south petrol station','most south petrol station','south face garage','Okay Um okay find the most Self petrol station for me','find the most sell gas station','most souf garage']){
    const r=parseVoiceCommand(q,c);assert.equal(r.kind,'focus',q);assert.deepEqual(r.ids,['O-gas-station-024'],q);assert.match(r.description,/Southernmost/);
  }
  assert.equal(actual.find(p=>p.id==='O-gas-station-024').y,Math.min(...actual.map(p=>p.y)));
@@ -203,4 +203,50 @@ test('contextual another nearby follows the last real pin rather than unrelated 
  assert.deepEqual(parseVoiceCommand('another nearby',{...c,state:{...c.state,completed:['b']}}).ids,['c']);
  // Explicit category switch overrides stale context.
  assert.deepEqual(parseVoiceCommand('another nearby',{...c,activeLayers:new Set(['hoop'])}).ids,['d']);
+});
+
+test('speech correction preserves named locations and supplies geometry for uncertain model navigation',()=>{
+ const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places.filter(p=>p.sourceCategory==='gas-stations');
+ const ls=[{id:'help:gas-stations',name:'Gas stations'}], labels=buildVoiceLabels(actual);
+ assert.equal(normalizeVoice('Okay Um okay find the most Self petrol station for me'),'find the southmost petrol station');
+ assert.equal(normalizeVoice('find Self petrol station'),'find self petrol station');
+ assert.equal(normalizeVoice('most Self parking garage'),'most self parking garage');
+ const candidates=modelCandidates('Show the Norfirst gas station',actual,ls,labels);
+ assert.ok(candidates.length<=12);
+ for(const axis of ['x','y'])for(const fn of [Math.min,Math.max])assert.ok(candidates.some(p=>p[axis]===fn(...actual.map(p=>p[axis]))));
+ assert.equal(modelCandidates('qzxunknownmisc',actual,ls,labels).length,0);
+ const input=validateVoiceRequest({question:'direction',consent:true,candidates:candidates.map(p=>({...p})),layers:ls});
+ assert.ok(input.candidates.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+});
+
+test('free model fallback uses only provider 429, cooldown and combined request budget',async()=>{
+ const env={VP_GEMINI_FREE_ONLY:'true',GEMINI_API_KEY:'x'.repeat(25)};
+ const input=validateVoiceRequest({question:'Kingfisher',consent:true,candidates:places,layers});
+ let t=0;const calls=[];
+ const mock=async(url,options)=>{
+   const model=url.split('/').at(-1).split(':')[0];calls.push(model);
+   const payload=JSON.parse(options.body);assert.equal(payload.tools,undefined);assert.equal(payload.generationConfig.temperature,undefined);assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel,model==='gemini-3.5-flash-lite'?'MINIMAL':'LOW');
+   if(calls.length<=2)return {ok:false,status:429,headers:new Headers({'retry-after':'90'})};
+   return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"action":"focus","id":"a"}'}]}}]})};
+ };
+ const resolver=createGeminiResolver(env,mock,()=>t);
+ assert.equal((await resolver.resolve(input)).status,429);
+ assert.deepEqual(calls,['gemini-4-hydrogen','gemini-3.8-flash']);
+ let r=await resolver.resolve(input);assert.equal(r.body.model,'gemini-3.5-flash-lite');assert.equal(r.body.fallback,true);
+ assert.equal((await resolver.resolve(input)).status,200);
+ assert.equal((await resolver.resolve(input)).status,429);assert.equal(calls.length,4);
+ t=91000;r=await resolver.resolve(input);assert.equal(r.body.model,'gemini-4-hydrogen');assert.equal(r.body.fallback,false);
+ for(const badStatus of [400,401,403,404,500]){
+   let count=0;const bad=createGeminiResolver(env,async()=>{count++;return {ok:false,status:badStatus}},()=>0);
+   assert.equal((await bad.resolve(input)).status,502);assert.equal(count,1);
+ }
+ let once=0;const goodFallback=createGeminiResolver(env,async()=>++once===1?{ok:false,status:429}:{ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"action":"focus","id":"a"}'}]}}]})},()=>0);
+ assert.equal((await goodFallback.resolve(input)).body.model,'gemini-3.8-flash');assert.equal(once,2);
+});
+test('meteorites use source category and preserve stable identifiers for unnamed fragments',()=>{
+ const records=JSON.parse(fs.readFileSync(new URL('../public/data/activities.json',import.meta.url))).places.filter(p=>p.layer==='meteorite');
+ const ctx={places:records,layers:[{id:'meteorite',name:'Meteorites'}],labels:buildVoiceLabels(records),state:{completed:[],current:null},activeLayers:new Set()};
+ assert.deepEqual(parseVoiceCommand('show all meteorite fragments',ctx).ids,['meteorite']);
+ assert.ok(records.some(p=>p.name.includes('beached whale')));
+ assert.ok(ctx.labels.get('O-meteorite-001').display.startsWith('Meteorite Fragment '));
 });

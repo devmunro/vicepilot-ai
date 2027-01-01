@@ -5,7 +5,13 @@ const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/
 // Speech recognition often emits repeated cardinals and splits compound words.
 // Normalize only command fillers and clearly directional superlatives, not place names.
 export function normalizeVoice(input){
- let s=norm(input).replace(/\b(?:uh|um|erm|hmm|please)\b/g,' ').replace(/\s+/g,' ').trim();
+ let s=norm(input).replace(/\b(?:uh|um|erm|hmm|ah|er|please)\b/g,' ').replace(/\s+/g,' ').trim();
+ // Remove conversational lead-ins only; preserve e.g. a named business that includes 'Okay'.
+ s=s.replace(/^(?:(?:okay|ok|yeah|right|well|so)\s+)+/,'').replace(/\s+(?:for me|for us|thank you|thanks)$/,'');
+ // ASR can mistake 'south' for self/sell/souf. Correct only a directional
+ // superlative tied directly to a generic fuel-service noun, not a proper name.
+ const fuel='(?:petrol|gas|fuel) (?:stations?|pumps?|stops?)|garages?';
+ s=s.replace(new RegExp('\\b(?:most (?:self|sell|souf|southf|sowth)|(?:self|sell|souf|southf|sowth) ?most)(?= (?:'+fuel+')\\b)','g'),'southmost');
  for(const d of ['north','south','east','west']){
    // Recognizer occasionally merges "southmost" into "Southface". Only reinterpret
    // this disfluency before generic map categories, not an unrelated named place.
@@ -17,6 +23,7 @@ export function normalizeVoice(input){
 }
 const STOP=new Set('i ve have already done completed complete marked mark found find show me the a an at near by in on of from to for one location where is are can you please want need get go looking am trying this that spot'.split(' '));
 const aliases=[
+ [/\b(?:meteorites?|meteor fragments?|meteorite fragments?|space rocks?)\b/,'meteorite'],
  [/\b(?:stunt jumps?|unique jumps?)\b/,'help:stunt-jumps'],
  [/\b(?:base jumps?|parachut(?:e|ing))\b/,'basejump'],
  [/\b(?:knife flights?|knife edge flights?)\b/,'knife'],
@@ -104,6 +111,23 @@ function exactTarget(s,places,layers,labels){
  if(exact.length===1)return {place:exact[0]};if(exact.length>1)return {choices:exact};
  const ranked=voiceCandidates(s,places,layers,labels);if(ranked.length===1&&ranked[0].score>=300||ranked[0]?.score>=500&&(ranked[1]?.score??0)<ranked[0].score)return {place:ranked[0].p};
  return {choices:ranked.map(r=>r.p)};
+}
+/** A bounded shortlist gives Gemini coordinate evidence, even for misheard
+ * direction words that produced weak lexical matches or no direct name. */
+export function modelCandidates(query,places,layers,labels){
+ const layer=voiceLayer(query,layers),pool=layer?places.filter(p=>matchesLayer(p,layer)):places;
+ const ranked=voiceCandidates(normalizeVoice(query),places,layers,labels,{weak:true}).map(r=>r.p);
+ const output=[],seen=new Set();const add=p=>{if(p&&!seen.has(p.id)&&output.length<12){output.push(p);seen.add(p.id);}};
+ if(layer&&pool.length){
+   // Preserve strongest name hits, while guaranteeing top/bottom/left/right
+   // exemplars for uncertain directional requests. Never fabricate coordinates.
+   ranked.slice(0,4).forEach(add);
+   for(const [axis,sign] of [['x',1],['x',-1],['y',1],['y',-1]]){
+     let best=null;for(const p of pool)if(Number.isFinite(p[axis])&&(!best||sign*p[axis]<sign*best[axis]||p[axis]===best[axis]&&p.id.localeCompare(best.id)<0))best=p;
+     add(best);
+   }
+ }
+ ranked.forEach(add);return output;
 }
 export function bestLayerForPlace(p,layers){
  if(!p)return null;
@@ -221,6 +245,7 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
  const clue=broadDirectionalClue(s,{places,layers,labels});if(clue)return clue;
  const landmarkRelative=resolveRelative(s,{places,layers,labels,state,lastSelected,mapCentre});if(landmarkRelative)return landmarkRelative;
  const layer=voiceLayer(s,layers);
+ if(layer==='meteorite'&&/^(?:(?:show|find|display|map|turn on|where are)(?: me)?\s+)?(?:(?:all|the)\s+)*(?:meteorites?|meteor fragments?|meteorite fragments?|space rocks?)(?:\s+(?:locations?|markers?|pins?|on the map))?$/.test(s))return {kind:'layers',ids:[layer]};
  if(layer==='help:stunt-jumps'&&/^(?:(?:show|find|display|map|turn on|where are)(?: me)?\s+)?(?:(?:all|the)\s+)*(?:stunt|unique) jumps?(?:\s+(?:locations?|markers?|pins?|on the map))?$/.test(s))return {kind:'layers',ids:[layer]};
  const directions=[['north','Northernmost','y',-1],['south','Southernmost','y',1],['east','Easternmost','x',-1],['west','Westernmost','x',1]];
  const explicit=directions.filter(([d])=>new RegExp('\\b(?:'+d+'most|(?:farthest|furthest) '+d+'|most '+d+'erly)\\b').test(s));

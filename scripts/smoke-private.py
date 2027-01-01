@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
 import https from 'node:https';import fs from 'node:fs';import path from 'node:path';import {Readable} from 'node:stream';
 import {createPrivateHandlers} from './vercel-private.mjs';
 const root=path.resolve('public'),origin=process.env.VP_PUBLIC_ORIGIN;
-const runtime=createPrivateHandlers(process.env,async(_url,options)=>{const request=JSON.parse(options.body);const input=JSON.parse(request.contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({action:'focus',id:input.candidates[0].id})}]}}]})};});
+const runtime=createPrivateHandlers(process.env,async(_url,options)=>{const request=JSON.parse(options.body);const input=JSON.parse(request.contents[0].parts[0].text);if(input.question.includes('Norfirst')&&_url.includes('gemini-4-hydrogen'))return {ok:false,status:429,headers:new Headers({'retry-after':'60'})};const invalid=input.question.includes('Invalidstation');const none=input.question.includes('Nonexistentstation');const action=invalid?{action:'mark',id:input.candidates[0].id}:none?{action:'unknown',id:''}:{action:'focus',id:input.candidates[0].id};return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(action)}]}}]})};});
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.webp':'image/webp','.json':'application/json','.svg':'image/svg+xml'};
 https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSync(process.env.TEST_CERT)},async(req,res)=>{
  const u=new URL(req.url,origin);
@@ -34,7 +34,8 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
    with sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
     ctx=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,ignore_https_errors=True)
-    page=ctx.new_page();page.add_init_script('window.SpeechRecognition=undefined;window.webkitSpeechRecognition=undefined');page.goto(origin+'/api/unlock')
+    page=ctx.new_page();page.add_init_script('window.SpeechRecognition=undefined;window.webkitSpeechRecognition=undefined');page.goto(origin+'/')
+    page.wait_for_url(origin+'/api/unlock')
     expect(page.get_by_role('heading',name='VicePilot private AI')).to_be_visible()
     page.get_by_label('Access token').fill(token)
     page.get_by_role('button',name='Unlock AI').click()
@@ -44,21 +45,41 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
     session=[c for c in ctx.cookies() if c['name']=='__Host-vp-access'][0]
     assert session['secure'] and session['httpOnly'] and session['sameSite']=='Strict'
     assert page.evaluate("()=>document.cookie.includes('__Host-vp-access')")==False
-    result=page.evaluate("""async()=>await (await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'fictional game place',consent:true,candidates:[{id:'L538',name:'Game landmark',tags:[]}],layers:[]})})).json()""")
-    assert result=={'action':'focus','id':'L538'},result
     page.on('dialog',lambda dialog:dialog.accept())
+    calls=[]
+    page.on('request',lambda req: calls.append(req) if req.url.endswith('/api/voice') and req.method=='POST' else None)
     page.locator('#mobile-voice-open').click()
+    page.locator('#voice-query').fill('Okay Um okay find the most Self petrol station for me')
+    page.locator('#voice-form button[type=submit]').click()
+    expect(page.locator('.location-card h3')).to_have_text('Xero Gas - Southwind')
+    assert not calls, 'Deterministic command should not use provider quota'
     page.locator('#voice-query').fill('show the Norfirst gas station')
     with page.expect_response(lambda r:r.url.endswith('/api/voice') and r.request.method=='POST') as event:
       page.locator('#voice-form button[type=submit]').click()
     assert event.value.ok,event.value.status
     expect(page.locator('#voice-status')).to_contain_text('AI selected a community location')
+    expect(page.locator('#voice-status')).to_contain_text('gemini-3.8-flash (fallback)')
     expect(page.locator('.location-card')).to_be_visible()
+    assert len(calls)==1
+    payload=calls[0].post_data_json
+    assert len(payload['candidates'])<=12 and all('x' in rec and 'y' in rec for rec in payload['candidates'])
+    expect(page.locator('#layer-total')).to_have_text('1')
+    selected=page.locator('.location-card h3').inner_text()
+    for name in ['Invalidstation','Nonexistentstation']:
+      page.locator('#voice-query').fill('show '+name+' gas station')
+      with page.expect_response(lambda r:r.url.endswith('/api/voice') and r.request.method=='POST') as event:
+        page.locator('#voice-form button[type=submit]').click()
+      assert event.value.ok
+      expect(page.locator('#voice-status')).to_contain_text('No confident match')
+      expect(page.locator('.location-card h3')).to_have_text(selected)
+      expect(page.locator('#visited-count')).to_have_text('0')
+    assert len(calls)==3
     page.reload();expect(page.locator('#place-count')).to_have_text('13,572')
     assert page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
     page.goto(origin+'/api/unlock');page.get_by_role('button',name='Lock AI').click()
-    expect(page.locator('#mobile-voice-open')).to_be_visible()
-    assert not page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
+    expect(page.get_by_role('button',name='Unlock AI')).to_be_visible()
+    page.goto(origin+'/');page.wait_for_url(origin+'/api/unlock')
+    assert not ctx.request.get(origin+'/api/status').json()['gemini']
     b.close()
-    print('Private HTTPS mobile unlock, redirect, HttpOnly session persistence, mocked /api/voice and lock passed.')
+    print('Private HTTPS first-visit gate, mobile unlock, session persistence/reload, mocked /api/voice and logout/relock passed.')
   finally:server.terminate()

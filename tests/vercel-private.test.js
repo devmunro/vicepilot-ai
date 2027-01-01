@@ -41,8 +41,8 @@ test('expiry, rotation and logout invalidate sessions',async()=>{
 });
 test('voice route validates independent auth, origin, consent, body and provider IDs; no billed tools or leaked secrets',async()=>{
  let calls=0;const mock=async(url,init)=>{
-  calls++;assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent');
-  assert.equal(init.headers['x-goog-api-key'],key);assert.ok(!init.body.includes(key)&&!init.body.includes(access));const payload=JSON.parse(init.body);assert.equal(payload.generationConfig.maxOutputTokens,160);assert.equal(payload.tools,undefined);
+  calls++;assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent');
+  assert.equal(init.headers['x-goog-api-key'],key);assert.ok(!init.body.includes(key)&&!init.body.includes(access));const payload=JSON.parse(init.body);assert.equal(payload.generationConfig.maxOutputTokens,1024);assert.equal(payload.tools,undefined);
   return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({action:'focus',id:calls===1?'a':'not-known'})}]}}]})};
  };
  const h=createPrivateHandlers(env,mock,()=>Date.now());const cookie=(await unlock(h)).headers.get('set-cookie').split(';')[0];
@@ -51,7 +51,7 @@ test('voice route validates independent auth, origin, consent, body and provider
  assert.equal((await h.voice(post('/api/voice',{...voiceBody,consent:false},cookie))).status,400);
  assert.equal((await h.voice(post('/api/voice','x'.repeat(100001),cookie))).status,400);
  assert.equal((await h.voice(post('/api/voice',voiceBody,cookie,origin,'text/plain'))).status,415);assert.equal(calls,0);
- const valid=await h.voice(post('/api/voice',voiceBody,cookie));assert.deepEqual(await valid.json(),{action:'focus',id:'a'});
- assert.deepEqual(await (await h.voice(post('/api/voice',voiceBody,cookie))).json(),{action:'unknown',id:''});
+ const valid=await h.voice(post('/api/voice',voiceBody,cookie));assert.deepEqual(await valid.json(),{action:'focus',id:'a',model:'gemini-4-hydrogen',fallback:false});
+ assert.deepEqual(await (await h.voice(post('/api/voice',voiceBody,cookie))).json(),{action:'unknown',id:'',model:'gemini-4-hydrogen',fallback:false});
  await h.voice(post('/api/voice',voiceBody,cookie));await h.voice(post('/api/voice',voiceBody,cookie));assert.equal((await h.voice(post('/api/voice',voiceBody,cookie))).status,429);assert.equal(calls,4);
 });

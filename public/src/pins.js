@@ -15,6 +15,7 @@ export function placeSprite(p){
  const category=p.sourceCategory&&referenceSprite('help:'+p.sourceCategory);return category||TYPES[String(p.type||'').toLowerCase()]||referenceSprite(p.layer||'base:'+p.category);
 }
 export function fallbackPath(id){
+ if(id==='meteorite')return 'M3 3l6 4 3 4 M7 2l5 4 3 4 M2 7l5 5 M11 15l2-5 7 1 2 6-4 5-6-2z M15 13l2 2 M18 18l1-1';
  const key=({'meditation':'sun','help:meditations':'sun',flamingo:'bird',doubloon:'circle-dollar-sign',hotel:'hotel',shop:'shopping-bag',food:'utensils','base:Food & stay':'utensils','base:Shops':'shopping-bag'})[id]||'map-pin';
  return LUCIDE[key]||LUCIDE['map-pin'];
 }

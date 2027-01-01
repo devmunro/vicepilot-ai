@@ -1,7 +1,7 @@
-import {countyWorldRings,countyContains,countyLabelPoint} from './counties.js?v=5.2.7';
+import {countyWorldRings,countyContains,countyLabelPoint} from './counties.js?v=5.2.8';
 import {gameToWorld,worldToGame,COLORS} from './domain.js';
-import {pinStyle} from './layers.js?v=5.2.7';
-import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.7';
+import {pinStyle} from './layers.js?v=5.2.8';
+import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.8';
 /** Exact native-tile ancestor crop: correct orientation and pixel boundaries at every level. */
 export function fallbackTileRect(z,x,y,parentZ,size){
  const ratio=2**(z-parentZ),width=size/ratio;
@@ -63,7 +63,7 @@ export class PilotMap{
   worldToScreen(p){return {x:(p.x-this.center.x)*this.scale+this.width/2,y:(p.y-this.center.y)*this.scale+this.height/2}}
   zoomBy(d,x=this.width/2,y=this.height/2){this.cancelCamera();const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
   fitWorld(){if(this.countyBounds){const [a,b,c,d]=this.countyBounds;this.center={x:(a+c)/2,y:(b+d)/2};this.zoom=Math.max(-1,Math.min(4,Math.log2(Math.min(this.width*.76/Math.max(1,c-a),this.height*.72/Math.max(1,d-b)))));return;}this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){const old=this.camera();this.fitWorld();const target=this.camera();this.center=old.center;this.zoom=old.zoom;this.animateCamera(target.center,target.zoom)}
-  focus(p,{upper=false,overview=false}={}){const center=gameToWorld(p),zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)center.y+=this.height*.23/(2**zoom);this.animateCamera(center,zoom)}
+  focus(p,{upper=false,overview=false,screenX=null,screenY=null}={}){const center=gameToWorld(p),zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3),scale=2**zoom;if(Number.isFinite(screenX))center.x+=(this.width/2-screenX)/scale;if(Number.isFinite(screenY))center.y+=(this.height/2-screenY)/scale;else if(upper)center.y+=this.height*.23/scale;this.animateCamera(center,zoom)}
   fitAreaBounds(bounds){
     if(!bounds?.length)return;
     const [minX,minY,maxX,maxY]=bounds,a=gameToWorld({x:minX,y:maxY}),b=gameToWorld({x:maxX,y:minY});

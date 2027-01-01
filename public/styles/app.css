@@ -237,3 +237,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 }
 @media(max-height:620px){.quick-rail .filters{grid-template-columns:repeat(4,44px);width:188px;max-width:188px}.quick-rail{width:188px}.quick-rail .rail-global{grid-template-columns:repeat(2,44px)}}
 @media(prefers-reduced-motion:reduce){.county-wordmark{transition:none}}
+
+/* Counties belong to desktop toolbar or the mobile Layers drawer, not the map. */
+.drawer-county-section{display:none}
+@media(min-width:761px){
+ .voice-console{left:10px;transform:none;width:calc(48% - 15px);max-width:640px}
+ #county-switcher{top:10px;left:auto;right:10px;transform:none;width:calc(52% - 15px);max-width:640px;grid-template-columns:repeat(6,minmax(0,1fr))}
+ #county-switcher .county-wordmark{height:52px;min-width:0}
+ .county-wordmark strong{font-size:clamp(8px,.8vw,12px)}
+}
+@media(min-width:761px) and (max-width:1050px){
+ #county-switcher{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ #county-switcher .county-wordmark{height:39px}
+}
+@media(max-width:760px){
+ #county-switcher{display:none}
+ .drawer-county-section{display:block;margin:4px 0 16px}
+ #drawer-counties{position:static;transform:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ #drawer-counties .county-wordmark{height:44px;min-height:44px;font-size:13px}
+ #drawer-counties .county-wordmark small{font-size:9px}
+ .quick-rail,.map-zoom{top:63px}
+ .layer-drawer{top:63px;left:8px;right:8px;max-width:none;width:auto;bottom:12px}
+ .right{max-height:calc(100% - 150px)}
+ body.voice-open .right{max-height:calc(100% - 195px)}
+ .right[data-mode=location],body.voice-open .right[data-mode=location]{max-height:45%}
+}
+
+/* Do not flash the private map before its same-origin session check. */
+#startup-status{display:none}
+body.auth-check #startup-status{display:grid;position:fixed;inset:0;place-items:center;background:#292c28;color:#eaf2e9;font:600 16px system-ui;z-index:100}
+body.auth-check .topbar,body.auth-check .workspace,body.auth-check .mobile-nav{visibility:hidden}

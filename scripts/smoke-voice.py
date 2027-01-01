@@ -26,6 +26,7 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         };""")
         page.add_init_script("window.testMaskDraws=0;window.testCountyLabels=0;const fill=CanvasRenderingContext2D.prototype.fill,fillText=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fill=function(...args){if(args[1]==='evenodd')window.testMaskDraws++;return fill.call(this,...args)};CanvasRenderingContext2D.prototype.fillText=function(text,...args){if(typeof text==='string'&&text.endsWith('COUNTY'))window.testCountyLabels++;return fillText.call(this,text,...args)};window.testSpriteDraws=0;const orig=CanvasRenderingContext2D.prototype.drawImage;CanvasRenderingContext2D.prototype.drawImage=function(img,...args){if(img?.src?.includes('/assets/pins/sprite.webp'))window.testSpriteDraws++;return orig.call(this,img,...args)};")
         start=time.perf_counter()
+        if viewport['width']==1440:page.route('**/api/status',lambda route:route.fulfill(status=404,content_type='text/html',body='Not found'))
         page.goto(url)
         expect(page.locator('#place-count')).to_have_text('13,572',timeout=30000)
         expect(page.locator('#visible-count')).to_have_text('13,572')
@@ -71,8 +72,18 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         expect(page.locator('#rail-show-all')).to_have_attribute('aria-pressed','true')
         assert page.locator('#filters button[aria-pressed="true"]').count()==12
         start=time.perf_counter()
-        page.get_by_role('button',name='Focus Kelly County').click()
-        expect(page.get_by_role('button',name='Focus Kelly County')).to_have_attribute('aria-pressed','true')
+        switcher=page.locator('#drawer-counties' if mobile else '#county-switcher')
+        if mobile:
+            expect(page.locator('#county-switcher')).not_to_be_visible()
+            page.locator('#open-layers').click()
+            expect(switcher).to_be_visible()
+            coords=switcher.locator('button').evaluate_all('(items)=>items.map(x=>({x:x.getBoundingClientRect().x,y:x.getBoundingClientRect().y}))')
+            assert len(set(x['x'] for x in coords))==2,coords
+            page.screenshot(path='/tmp/vicepilot-counties-drawer.png')
+        else:
+            assert switcher.bounding_box()['x']>=page.locator('#voice-form').bounding_box()['x']+page.locator('#voice-form').bounding_box()['width'], 'County controls overlap voice'
+        switcher.get_by_role('button',name='Focus Kelly County').click()
+        expect(switcher.locator('[data-county="Kelly County"]')).to_have_attribute('aria-pressed','true')
         page.wait_for_function('window.testMaskDraws>0')
         county_ms=round((time.perf_counter()-start)*1000)
         count=int(page.locator('#visible-count').inner_text().replace(',',''))
@@ -86,7 +97,7 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         page.locator('#voice-query').fill('show all icons')
         page.locator('#voice-form button[type=submit]').click()
         expect(page.locator('#visible-count')).to_have_text('13,572')
-        expect(page.locator('#county-clear')).to_have_attribute('aria-pressed','true')
+        expect(switcher.locator('[data-county=""]')).to_have_attribute('aria-pressed','true')
         rail=page.locator('#filters')
         coords=rail.locator('button').evaluate_all('(items)=>items.map(x=>({x:x.getBoundingClientRect().x,y:x.getBoundingClientRect().y}))')
         assert len(coords)>5 and len(set(x['x'] for x in coords))==2 and coords[2]['y']>coords[0]['y'],coords
@@ -138,10 +149,22 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
             composer()
             page.locator('#voice-query').fill(text)
             page.locator('#voice-form button[type=submit]').click()
-        for phrase in ['go to the Southface petrol station','go to the southmost south petrol station','most south petrol station']:
+        page.evaluate("""async()=>{const {PilotMap}=await import('/src/map.js?v=5.2.8');const original=PilotMap.prototype.focus;PilotMap.prototype.focus=function(p,o){window.lastFocus={id:p.id,x:p.x,y:p.y};window.voiceTestMap=this;return original.call(this,p,o)}}""")
+        for phrase in ['go to the Southface petrol station','go to the southmost south petrol station','most south petrol station','Okay Um okay find the most Self petrol station for me']:
             command(phrase)
             expect(page.locator('#voice-status')).to_contain_text('Southernmost mapped petrol station')
             expect(page.locator('.location-card h3')).to_have_text('Xero Gas - Southwind')
+        page.locator('#voice-mic').click()
+        page.evaluate("window.testSpeech.onresult({results:[[{transcript:'Okay Um okay find the most Self petrol station for me'}]]})")
+        expect(page.locator('#voice-query')).to_have_value('Okay Um okay find the most Self petrol station for me')
+        page.locator('#voice-mic').click()
+        page.locator('#voice-form button[type=submit]').click()
+        expect(page.locator('.location-card h3')).to_have_text('Xero Gas - Southwind')
+        expect(page.locator('#layer-total')).to_have_text('1')
+        page.wait_for_function("()=>window.lastFocus?.id==='O-gas-station-024' && !window.voiceTestMap.cameraAnimation && window.voiceTestMap.zoom>=1")
+        assert page.evaluate("window.lastFocus.x===-6396.8 && window.lastFocus.y===-6406.4")
+        assert page.evaluate('()=>{const m=window.voiceTestMap, p=window.lastFocus; const screen=m.worldToScreen({x:(p.x+16384)/32,y:(16384-p.y)/32}); const canvas=m.canvas.getBoundingClientRect(),panel=document.querySelector(".right").getBoundingClientRect();return window.innerWidth<=760?screen.y+canvas.top<panel.top:screen.x+canvas.left<panel.left}')
+        page.screenshot(path=f'/tmp/vicepilot-southwind-{viewport["width"]}.png')
         command('Show me all basketball')
         expect(page.locator('#visible-count')).to_have_text('103')
         expect(page.locator('#filters button[aria-label="Basketball hoops"]')).to_have_attribute('aria-pressed','true')
@@ -300,6 +323,7 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
         expect(page.locator('.gemini-status a')).to_have_attribute('href','https://aistudio.google.com/rate-limit')
         page.locator('#close-layers').click()
         if not mobile:
+            page.evaluate("""async()=>{const {PilotMap}=await import('/src/map.js?v=5.2.8');const original=PilotMap.prototype.focus;PilotMap.prototype.focus=function(p,o){window.lastFocus={id:p.id,x:p.x,y:p.y};window.voiceTestMap=this;return original.call(this,p,o)}}""")
             command('show collectible cards')
             page.locator('#open-layers').click()
             page.locator('#map-search').fill('Skyla')
@@ -311,9 +335,13 @@ with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':st
             page.locator('#close-layers').click()
             page.locator('#mobile-nav [data-tab="map"]').click()
             page.locator('#close-tools').click()
-            for _ in range(5): page.locator('#zoom-in').click()
-            box=page.locator('#map').bounding_box()
-            page.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2)
+            # Focus framing is now offset for the panel. Zoom around the actual
+            # source pin with user-style wheel interaction, never assumed centre.
+            xy=page.evaluate("()=>{const m=window.voiceTestMap,p=window.lastFocus,b=m.canvas.getBoundingClientRect(),s=m.worldToScreen({x:(p.x+16384)/32,y:(16384-p.y)/32});return {x:s.x+b.left,y:s.y+b.top}}")
+            page.mouse.move(xy['x'],xy['y'])
+            for _ in range(6):page.mouse.wheel(0,-300)
+            page.wait_for_function('()=>window.voiceTestMap.zoom===5')
+            page.mouse.click(xy['x'],xy['y'])
             expect(page.locator('.answer h3')).to_have_text('Locations at this point')
             expect(page.locator('.answer [data-pick="O-card-americas-next-top-hooker-003"]')).to_be_visible()
             expect(page.locator('.answer [data-pick="O-card-liberty-city-swingers-001"]')).to_be_visible()

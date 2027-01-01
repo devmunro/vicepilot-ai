@@ -1,4 +1,4 @@
-import {SPRITE_URL,SPRITE,referenceSprite,placeSprite,fallbackPath,spriteHtml} from './pins.js?v=5.2.6';
+import {SPRITE_URL,SPRITE,referenceSprite,placeSprite,fallbackPath,spriteHtml} from './pins.js?v=5.2.8';
 /* Original compact line icons. Single path registry shared by DOM and Canvas. */
 const PATHS = {
  flag:'M4 20V4 M4 5h12l-3 4 3 4H4 M2 20h7',
@@ -18,6 +18,7 @@ const PATHS = {
  sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4 4l2 2 M18 18l2 2 M20 4l-2 2 M6 18l-2 2',
  bridge:'M2 18h20 M3 18V8h18v10 M5 18c0-8 14-8 14 0 M2 8h20',
  game:'M5 8h14l3 9c0 2-2 3-4 1l-3-3H9l-3 3c-2 2-4 1-4-1z M5 12h6 M8 9v6 M16 11h.1 M19 14h.1',
+ meteor:'M3 3l6 4 3 4 M7 2l5 4 3 4 M2 7l5 5 M11 15l2-5 7 1 2 6-4 5-6-2z M15 13l2 2 M18 18l1-1',
  gem:'M3 9l5-5h8l5 5-9 12z M3 9h18 M8 4l4 17 4-17',
  chest:'M3 9h18v11H3z M3 9V7l3-3h12l3 3v2 M3 13h18 M10 12h4v5h-4z',
  watch:'M9 2h6l1 5 M16 17l-1 5H9l-1-5 M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M12 9v3l2 1',
@@ -42,7 +43,7 @@ const PATHS = {
  stranger:'M12 21h.1 M7 7a5 5 0 1 1 8 4c-2 1-3 2-3 5',
  cross:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
  };
-const KEYS={minigolf:'flag','golf-pro':'trophy',waink:'scan',bags:'bag',package:'bag',loot:'box',scoop:'box',hunting:'paw',bret:'paw',fishing:'fish',card:'cards',drone:'drone',hoop:'ball',stunt:'ramp',race:'flag',underwater:'water',magazine:'book',flamingo:'flamingo',meditation:'sun',bridge:'bridge',arcade:'game',meteorite:'gem',treasure:'chest',doubloon:'money',vehicle:'car',transport:'train',shop:'store',food:'food',leisure:'trophy',watch:'watch',clothing:'shirt',bottle:'bottle',bookswap:'book',streetart:'art',mural:'art',range:'target',knife:'plane',basejump:'parachute',playlist:'headphones',safe:'lock',towatm:'money',bank:'money',store:'store',payday:'money',fence:'car',smash:'gem',gang:'target',weapon:'target',kittylab:'bolt',safehouse:'building',civic:'cross',building:'building',hotel:'building',nature:'paw',easteregg:'star',event:'star','base:Explore':'pin','base:Transport':'train','base:Activities':'trophy','base:Vehicles':'car','base:Food & stay':'food','base:Shops':'store','base:Landmarks':'building'};
+const KEYS={minigolf:'flag','golf-pro':'trophy',waink:'scan',bags:'bag',package:'bag',loot:'box',scoop:'box',hunting:'paw',bret:'paw',fishing:'fish',card:'cards',drone:'drone',hoop:'ball',stunt:'ramp',race:'flag',underwater:'water',magazine:'book',flamingo:'flamingo',meditation:'sun',bridge:'bridge',arcade:'game',meteorite:'meteor',treasure:'chest',doubloon:'money',vehicle:'car',transport:'train',shop:'store',food:'food',leisure:'trophy',watch:'watch',clothing:'shirt',bottle:'bottle',bookswap:'book',streetart:'art',mural:'art',range:'target',knife:'plane',basejump:'parachute',playlist:'headphones',safe:'lock',towatm:'money',bank:'money',store:'store',payday:'money',fence:'car',smash:'gem',gang:'target',weapon:'target',kittylab:'bolt',safehouse:'building',civic:'cross',building:'building',hotel:'building',nature:'paw',easteregg:'star',event:'star','base:Explore':'pin','base:Transport':'train','base:Activities':'trophy','base:Vehicles':'car','base:Food & stay':'food','base:Shops':'store','base:Landmarks':'building'};
 const HELP_KEYS={'help:gas-stations':'station','help:ev-chargers':'bolt','help:contacts':'stranger','help:contact-cars':'car','help:standout-vehicles':'car','help:illegal-operations':'target','help:criminal-compounds':'target','help:meditations':'sun','help:kenton-relics':'chest','help:kenton-treasures':'water','help:rare-animals':'paw','help:arcade':'game','help:shooting-ranges':'target','help:banks':'money','help:underwater':'water','help:safes':'lock','help:race-challenges':'flag','help:races':'flag','help:fishing':'fish','help:basketball':'ball','help:stunt-jumps':'ramp','help:hidden-packages':'bag'};
 export const iconPath=id=>PATHS[HELP_KEYS[id]||KEYS[id]||(id.startsWith('card-set:')?'cards':id.startsWith('waink-type:')?'scan':({pool:'ball','parking-garages':'car','vehicle-garages':'car',gyms:'trophy','train-stations':'train','mod-shops':'car',paynspray:'car',hair:'store',clothes:'shirt',ammu:'target',helipads:'plane',grocery:'store',alligators:'paw',legendary:'paw','black-hole':'water',oceanarium:'water',rally:'flag'})[id])||'pin'];
 export const iconForPlace=p=>p.sourceCategory&&HELP_KEYS['help:'+p.sourceCategory]?'help:'+p.sourceCategory:p.layer||'base:'+p.category;

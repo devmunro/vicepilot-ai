@@ -45,9 +45,9 @@ async function boundedBody(request,limit){
 }
 const page=(body)=>'<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VicePilot private AI</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#191326;color:#f8eaf1;font:17px system-ui}main{width:min(390px,calc(100% - 48px));padding:24px;background:#2f253c;border:1px solid #725168;border-radius:14px}h1{margin:0 0 16px;font-size:25px}p{line-height:1.5}label{display:block;font-size:15px;margin-bottom:7px}input,button{box-sizing:border-box;width:100%;font:16px system-ui;padding:12px;border:1px solid #886778;border-radius:8px;background:#21192d;color:#fff}button{margin-top:12px;background:#ffacb9;color:#20182c;font-weight:700;border:0}a{color:#ffb6c5}</style></head><body><main><h1>VicePilot private AI</h1>'+body+'</main></body></html>';
 const html=(body,status=200,more={})=>new Response(page(body),{status,headers:{...headers,'Content-Type':'text/html; charset=utf-8',...more}});
-const unlockForm='<p>Unlock Gemini for this device. Enter your separate VicePilot access token, not the Gemini API key.</p><form method="POST" action="/api/unlock"><label for="token">Access token</label><input id="token" type="password" name="token" required minlength="32" maxlength="256" autocomplete="current-password"><button type="submit">Unlock AI</button></form><p><a href="/">Continue without AI</a></p>';
+const unlockForm='<p>Unlock Gemini for this device. Enter your separate VicePilot access token, not the Gemini API key.</p><form method="POST" action="/api/unlock"><label for="token">Access token</label><input id="token" type="password" name="token" required minlength="32" maxlength="256" autocomplete="current-password"><button type="submit">Unlock AI</button></form>';
 const unlockedForm='<p>AI is unlocked on this device for up to seven days.</p><p><a href="/">Open the map</a></p><form method="POST" action="/api/unlock"><button type="submit" name="logout" value="1">Lock AI</button></form>';
-const redirect=(setCookie)=>new Response(null,{status:303,headers:{...headers,Location:'/', 'Set-Cookie':setCookie}});
+const redirect=(setCookie,location='/')=>new Response(null,{status:303,headers:{...headers,Location:location, 'Set-Cookie':setCookie}});
 export function createPrivateHandlers(env=process.env,providerFetch=fetch,now=Date.now){
  const cfg=privateConfiguration(env);
  const resolver=createProtectedGeminiResolver(env,!!cfg,providerFetch,now);
@@ -64,7 +64,7 @@ export function createPrivateHandlers(env=process.env,providerFetch=fetch,now=Da
       if(request.method!=='POST')return json({error:'Method not allowed'},405);
       if(!sameOriginPost(request,cfg)||!(/^application\/x-www-form-urlencoded(?:;|$)/i).test(request.headers.get('content-type')||''))return fail('Same-origin form required');
       let values;try{values=new URLSearchParams(await boundedBody(request,2048));}catch{return html('<p>Invalid input.</p>'+unlockForm,400);}
-      if(values.get('logout')==='1'&&sessionValid(request,cfg,now))return redirect(cookie('',0));
+      if(values.get('logout')==='1'&&sessionValid(request,cfg,now))return redirect(cookie('',0),'/api/unlock');
       const t=now();while(tries.length&&t-tries[0]>=60000)tries.shift();
       if(tries.length>=5)return html('<p>Too many attempts. Try again in a minute.</p>'+unlockForm,429);
       tries.push(t);
