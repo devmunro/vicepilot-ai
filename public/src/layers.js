@@ -13,6 +13,7 @@ export function layerCatalogue(data){
 }
 export function matchesLayer(p,id){
  const sub=SUBLAYERS.find(l=>l.id===id);if(sub)return p.layer===sub.parent&&p.type===sub.type;
+ if(id.startsWith('help:'))return p.sourceCategory===id.slice(5);
  if(id.startsWith('card-set:'))return p.layer==='card'&&p.type===id.slice(9);
  if(id.startsWith('waink-type:'))return p.layer==='waink'&&p.type===id.slice(11);
  if(id==='grocery')return (p.layer==='shop'||p.layer==='food'||p.layer==='store')&&/convenience|liquor/i.test(p.name+' '+p.type);

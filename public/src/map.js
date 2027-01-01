@@ -27,7 +27,7 @@ export class PilotMap{
   worldToScreen(p){return {x:(p.x-this.center.x)*this.scale+this.width/2,y:(p.y-this.center.y)*this.scale+this.height/2}}
   zoomBy(d,x=this.width/2,y=this.height/2){const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
   fitWorld(){this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){this.fitWorld();this.schedule()}
-  focus(p,{upper=false}={}){this.center=gameToWorld(p);this.zoom=Math.max(this.zoom,3);if(upper)this.center.y+=this.height*.23/this.scale;this.clamp();this.schedule()}
+  focus(p,{upper=false,overview=false}={}){this.center=gameToWorld(p);this.zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)this.center.y+=this.height*.23/this.scale;this.clamp();this.schedule()}
   setState(state){Object.assign(this,state);this.schedule()}
   schedule(){if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;this.draw()})}
   tile(z,x,y){const key=[z,x,y].join(':');if(!this.tiles.has(key))return null;if(this.cache.has(key))return this.cache.get(key);if(this.cache.size>300){const oldest=this.cache.keys().next().value;this.cache.delete(oldest);}

@@ -71,3 +71,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 .linked-challenges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.linked-challenges button{font-size:12px;text-align:center;overflow-wrap:normal;line-height:1.25;min-height:44px}.location-card .source-link{font-size:12px}.right .small-text{font-size:12px}
 
 .segmented{display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid #415360;background:#11202a;border-radius:9px;padding:4px}.segmented button{background:transparent;border:1px solid transparent;border-radius:6px;min-height:44px;font-size:12px;color:#c3d7df;font-weight:700}.segmented button[aria-pressed=true]{background:#26463f;border-color:#6ab49e;color:#d5f7ee}.challenge-group{border:1px solid #3d5260;border-radius:10px;background:#17242d;padding:9px 10px;margin:7px 0}.challenge-group summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:14px;font-weight:750}.challenge-group summary span{font-size:12px;color:#b6d3d9}.challenge-entry{padding:11px 0;border-top:1px solid #3a4e5a;display:grid;gap:7px}.challenge-label{font-size:14px;font-weight:750;color:#ecf4f6}.challenge-copy small{display:block;font-size:12px;line-height:1.4;margin-top:4px;color:#c0d0d9}.challenge-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.challenge-actions .button{min-height:44px}.counter.compact{margin-left:auto;gap:7px}.counter.compact button{height:44px;width:44px}.counter.compact span{font-size:12px;font-variant-numeric:tabular-nums}.challenge-actions .check-btn{margin-left:auto}.linked-challenges details{grid-column:1/-1}.linked-challenges details summary{min-height:44px;display:flex;align-items:center;font-size:12px;cursor:pointer;color:#c4d9de}.linked-challenges details .button{margin:3px 0;width:100%}
+
+/* V5: restrained midnight / coral Vice City palette and direct map commands. */
+:root{--focus:#ffdda0;--text:#fcf4f6;--muted:#c5bbc8}
+.topbar,.mobile-nav{background:#1e1829f5;border-color:#564257}
+.brand-accent{color:#ff9fac}.top-center{letter-spacing:2.3px}.top-center .muted{display:none}
+.map-actions{top:78px}.filters{top:131px;right:64px}.map-zoom{top:185px}
+.layer-drawer,.right{top:189px;background:#211929f8;border-color:#685069}
+.layer-toggle{background:#30263a;border-color:#5a465a}.layer-toggle[aria-pressed=true]{background:#4a2e49;border-color:#ffb3bf;color:#fff}
+.layer-toggle[aria-pressed=true] .layer-dot{background:var(--layer);color:#211929}
+.chip.active{background:#ffb0bc;color:#27172a;border-color:#ffb0bc}
+.chip.active .quick-icon{color:#27172a}
+.voice-console{position:absolute;z-index:6;top:12px;left:50%;transform:translateX(-50%);width:min(640px,calc(100% - 24px));display:grid;grid-template-columns:48px minmax(0,1fr) 44px auto;align-items:center;gap:7px;padding:7px 9px 5px;background:#241b30f7;border:1px solid #7c5f78;border-radius:13px;box-shadow:0 8px 24px #0007}
+.voice-console input{min-width:0;background:transparent;color:#fff;border:0;padding:10px 2px;font-size:16px;font-weight:600}
+.voice-console input::placeholder{color:#cdbed1;font-weight:400}.voice-console input:focus{outline-offset:0}
+.voice-mic,.voice-go,.voice-undo{height:44px;min-width:44px;border:1px solid #795571;border-radius:9px;background:#373045;color:#ffdfbd;display:grid;place-items:center;font-size:20px}
+.voice-mic{background:#ffacb9;color:#241a30;border-color:#ffc7d2}.voice-mic[aria-pressed=true]{background:#fdd384;box-shadow:0 0 0 3px #fdd38466}
+.voice-mic:disabled{background:#3a3440;color:#bdb2c0}.voice-undo{font-size:12px;padding:0 9px}.voice-undo[hidden]{display:none}
+.voice-console p{grid-column:1/-1;font-size:11px;color:#e3cedf;margin:0 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice-console .sr-only{position:absolute}
+@media(max-width:760px){
+ .voice-console{top:8px;width:calc(100% - 16px);grid-template-columns:44px minmax(0,1fr) 44px auto;padding:5px 6px 4px}
+ .voice-console input{font-size:14px}.voice-console p{font-size:10px}
+ .map-actions{top:82px}.filters{top:137px}.map-zoom{top:191px}
+ .layer-drawer{top:190px}.right{top:auto;max-height:64%}.right[data-mode=location]{max-height:48%}
+ .map-footer{bottom:18px}
+}
+
+/* Keep independent control hit areas and attribution unobstructed. */
+.map-actions{top:96px}.filters{top:151px}.map-zoom{top:205px}.layer-drawer,.right{top:209px}
+.map-badge{bottom:49px}.map-footer{bottom:23px}
+@media(max-width:760px){.map-actions{top:94px}.filters{top:149px}.map-zoom{top:203px}.layer-drawer{top:202px}.right{top:auto}.map-badge{bottom:52px}.map-footer{bottom:24px}}

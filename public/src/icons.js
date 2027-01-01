@@ -37,11 +37,14 @@ const PATHS = {
  parachute:'M2 10a10 8 0 0 1 20 0z M2 10l10 9 10-9 M12 19v3',
  headphones:'M3 12a9 9 0 0 1 18 0 M3 12h4v8H3z M17 12h4v8h-4z',
  bolt:'M13 2L4 14h7l-1 8L20 9h-8z',
+ station:'M5 21V4h10v17 M3 21h14 M7 6h6v6H7z M15 9h3l2 3v6c0 2-3 2-3 0v-3 M18 9v3h2',
+ stranger:'M12 21h.1 M7 7a5 5 0 1 1 8 4c-2 1-3 2-3 5',
  cross:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
  };
 const KEYS={minigolf:'flag','golf-pro':'trophy',waink:'scan',bags:'bag',package:'bag',loot:'box',scoop:'box',hunting:'paw',bret:'paw',fishing:'fish',card:'cards',drone:'drone',hoop:'ball',stunt:'ramp',race:'flag',underwater:'water',magazine:'book',flamingo:'flamingo',meditation:'sun',bridge:'bridge',arcade:'game',meteorite:'gem',treasure:'chest',doubloon:'money',vehicle:'car',transport:'train',shop:'store',food:'food',leisure:'trophy',watch:'watch',clothing:'shirt',bottle:'bottle',bookswap:'book',streetart:'art',mural:'art',range:'target',knife:'plane',basejump:'parachute',playlist:'headphones',safe:'lock',towatm:'money',bank:'money',store:'store',payday:'money',fence:'car',smash:'gem',gang:'target',weapon:'target',kittylab:'bolt',safehouse:'building',civic:'cross',building:'building',hotel:'building',nature:'paw',easteregg:'star',event:'star','base:Explore':'pin','base:Transport':'train','base:Activities':'trophy','base:Vehicles':'car','base:Food & stay':'food','base:Shops':'store','base:Landmarks':'building'};
-export const iconPath=id=>PATHS[KEYS[id]||(id.startsWith('card-set:')?'cards':id.startsWith('waink-type:')?'scan':({pool:'ball',gyms:'trophy','train-stations':'train','mod-shops':'car',paynspray:'car',hair:'store',clothes:'shirt',ammu:'target',helipads:'plane',grocery:'store',alligators:'paw',legendary:'paw','black-hole':'water',oceanarium:'water',rally:'flag'})[id])||'pin'];
-export const iconForPlace=p=>p.layer||'base:'+p.category;
+const HELP_KEYS={'help:gas-stations':'station','help:ev-chargers':'bolt','help:contacts':'stranger','help:contact-cars':'car','help:standout-vehicles':'car','help:illegal-operations':'target','help:criminal-compounds':'target','help:meditations':'sun','help:kenton-relics':'chest','help:kenton-treasures':'water','help:rare-animals':'paw','help:arcade':'game','help:shooting-ranges':'target','help:banks':'money','help:underwater':'water','help:safes':'lock','help:race-challenges':'flag','help:races':'flag','help:fishing':'fish','help:basketball':'ball','help:stunt-jumps':'ramp','help:hidden-packages':'bag'};
+export const iconPath=id=>PATHS[HELP_KEYS[id]||KEYS[id]||(id.startsWith('card-set:')?'cards':id.startsWith('waink-type:')?'scan':({pool:'ball',gyms:'trophy','train-stations':'train','mod-shops':'car',paynspray:'car',hair:'store',clothes:'shirt',ammu:'target',helipads:'plane',grocery:'store',alligators:'paw',legendary:'paw','black-hole':'water',oceanarium:'water',rally:'flag'})[id])||'pin'];
+export const iconForPlace=p=>p.sourceCategory&&HELP_KEYS['help:'+p.sourceCategory]?'help:'+p.sourceCategory:p.layer||'base:'+p.category;
 export const iconSvg=id=>'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="'+iconPath(id)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_CACHE=new Map();
 export function drawIcon(c,p,x,y,size){

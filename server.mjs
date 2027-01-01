@@ -2,10 +2,11 @@ import http from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import {createGeminiResolver,validateVoiceRequest} from './gemini.mjs';
 const PUBLIC=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.txt':'text/plain; charset=utf-8'};
 const BODY_LIMIT=2_200_000;
-const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'geolocation=(),camera=(),microphone=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gta6.fbritoferreira.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"};
+const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'geolocation=(),camera=(),microphone=(self)','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gta6.fbritoferreira.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"};
 function config(env){try{if(!env.VP_AI_ENDPOINT||!env.VP_AI_MODEL)return null;const url=new URL(env.VP_AI_ENDPOINT);if(url.username||url.password||url.hash||url.search)return null;if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))return null;return {endpoint:url.href,model:env.VP_AI_MODEL.slice(0,150),key:env.VP_AI_KEY||'',vision:env.VP_AI_VISION==='true'};}catch{return null}}
 function json(res,status,data){res.writeHead(status,{...headers,'Content-Type':MIME['.json'],'Cache-Control':'no-store'});res.end(JSON.stringify(data))}
 const str=(s,max)=>typeof s==='string'&&s.length<=max?s:null;
@@ -21,11 +22,18 @@ export function validateRequest(body,vision){
 async function bodyJson(req){let count=0,parts=[];for await(const b of req){count+=b.length;if(count>BODY_LIMIT)throw Error('Too large');parts.push(b)}return JSON.parse(Buffer.concat(parts).toString('utf8'))}
 function sameOrigin(req){if(!req.headers.origin)return false;try{return new URL(req.headers.origin).host===req.headers.host&&new URL(req.headers.origin).protocol==='http:'||new URL(req.headers.origin).host===req.headers.host&&new URL(req.headers.origin).protocol==='https:'}catch{return false}}
 export function createApp(env=process.env,providerFetch=fetch){
- const ai=config(env);let busy=0;
+ const ai=config(env),gemini=createGeminiResolver(env,providerFetch);let busy=0;
  return http.createServer(async(req,res)=>{
   try{
    let url;try{url=new URL(req.url,'http://localhost')}catch{return json(res,400,{error:'Invalid URL'})}
-   if(url.pathname==='/api/status'&&req.method==='GET')return json(res,200,{configured:!!ai,vision:!!ai?.vision});
+   if(url.pathname==='/api/status'&&req.method==='GET')return json(res,200,{configured:!!ai,vision:!!ai?.vision,gemini:gemini.configured});
+   if(url.pathname==='/api/voice'){
+    if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+    if(!sameOrigin(req)||!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{error:'Same-origin JSON request required'});
+    if(Number(req.headers['content-length']||0)>100000)return json(res,413,{error:'Too large'});
+    let input;try{input=validateVoiceRequest(await bodyJson(req))}catch{return json(res,400,{error:'Invalid request or missing consent'})}
+    const result=await gemini.resolve(input);return json(res,result.status,result.body);
+   }
    if(url.pathname==='/api/guide'){
     if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
     if(!sameOrigin(req)||!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{error:'Same-origin JSON request required'});

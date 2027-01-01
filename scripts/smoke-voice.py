@@ -1,0 +1,61 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import subprocess, time, os, socket
+from urllib.request import urlopen
+root=Path(__file__).resolve().parents[1]
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+url=f'http://127.0.0.1:{port}/'
+with subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'PORT':str(port),'VP_AI_ENDPOINT':'','VP_AI_MODEL':'','VP_GEMINI_FREE_ONLY':'false'},stdout=subprocess.DEVNULL) as server:
+ try:
+    for _ in range(40):
+        try: urlopen(url+'api/status',timeout=.5); break
+        except Exception: time.sleep(.15)
+    assert 'microphone=(self)' in urlopen(url).headers['Permissions-Policy']
+    with sync_playwright() as p:
+      browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
+      for viewport in [{'width':1440,'height':960},{'width':390,'height':844}]:
+        page=browser.new_page(viewport=viewport,device_scale_factor=1,is_mobile=viewport['width']==390,has_touch=viewport['width']==390)
+        errors=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        page.on('dialog',lambda dialog:dialog.accept())
+        page.add_init_script("""window.SpeechRecognition=class {
+          start(){this.onstart?.();this.onresult?.({results:[[{transcript:'show meditation spots'}]]});this.onend?.();}
+          stop(){this.onend?.();}
+        };""")
+        page.goto(url)
+        expect(page.locator('#place-count')).to_have_text('13,572',timeout=30000)
+        expect(page.locator('#visible-count')).to_have_text('0')
+        page.locator('#voice-mic').click()
+        expect(page.locator('#voice-status')).to_contain_text('Showing Meditation spots')
+        assert int(page.locator('#visible-count').inner_text().replace(',',''))==11
+        def command(text):
+            page.locator('#voice-query').fill(text)
+            page.locator('#voice-form button[type=submit]').click()
+        command('show all markers')
+        expect(page.locator('#visible-count')).to_have_text('13,572')
+        command('hide all markers')
+        expect(page.locator('#visible-count')).to_have_text('0')
+        command('mark Kingfisher A')
+        expect(page.locator('#visited-count')).to_have_text('1')
+        a=page.evaluate("JSON.parse(localStorage.getItem('vicepilot.v1')).completed")
+        command('Kingfisher B not A')
+        expect(page.locator('#voice-status')).to_contain_text('Correct tracked location')
+        b=page.evaluate("JSON.parse(localStorage.getItem('vicepilot.v1')).completed")
+        assert len(b)==1 and a!=b,(a,b)
+        page.locator('#voice-undo').click()
+        assert page.evaluate("JSON.parse(localStorage.getItem('vicepilot.v1')).completed")==a
+        page.reload()
+        expect(page.locator('#visited-count')).to_have_text('1')
+        command('next meditation spot')
+        expect(page.locator('#voice-status')).to_contain_text('Next unvisited')
+        expect(page.locator('.location-card')).to_be_visible()
+        command('hide all markers')
+        expect(page.locator('#visible-count')).to_have_text('0')
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        page.screenshot(path=f'/tmp/vicepilot-v5-{viewport["width"]}.png')
+        assert not errors,errors
+        page.close()
+      browser.close()
+      print('Voice input stub + typed commands, layer clearing, correction, undo, reload, overview and layout passed on desktop and mobile.')
+ finally:server.terminate()
