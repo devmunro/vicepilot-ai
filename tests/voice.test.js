@@ -194,3 +194,13 @@ test('manual Pegassi tower recognition requires an explicit choice and nearest r
  const next=parseVoiceCommand("what’s the closest bus stop",{...c,state:{completed:['O-bus-stop-213'],current:pin}});assert.deepEqual(next.ids,['O-bus-stop-213']);assert.match(next.description,/Nearest bus stop to your manual game pin/);assert.equal(a.find(p=>p.id===next.ids[0]).name,'Basin Dr');
  assert.equal(parseVoiceCommand('set me at an unknown place',c).kind,'ambiguous');
 });
+
+test('contextual another nearby follows the last real pin rather than unrelated map centre or manual pin',()=>{
+ const records=[{id:'a',name:'First petrol',x:0,y:0,sourceCategory:'gas-stations',tags:[]},{id:'b',name:'Nearby petrol',x:10,y:0,sourceCategory:'gas-stations',tags:[]},{id:'c',name:'Far petrol',x:500,y:500,sourceCategory:'gas-stations',tags:[]},{id:'d',name:'Basketball',x:15,y:0,layer:'hoop',tags:[]}];
+ const ls=[{id:'help:gas-stations',name:'Gas stations'},{id:'hoop',name:'Basketball hoops'}],c={places:records,layers:ls,labels:new Map(),state:{completed:[],current:{x:500,y:500}},activeLayers:new Set(['help:gas-stations']),mapCentre:{x:500,y:500},lastSelected:'a'};
+ const r=parseVoiceCommand('show me another nearby',c);assert.deepEqual(r.ids,['b']);assert.match(r.description,/near First petrol/);
+ assert.deepEqual(parseVoiceCommand('another near me',c).ids,['c']);
+ assert.deepEqual(parseVoiceCommand('another nearby',{...c,state:{...c.state,completed:['b']}}).ids,['c']);
+ // Explicit category switch overrides stale context.
+ assert.deepEqual(parseVoiceCommand('another nearby',{...c,activeLayers:new Set(['hoop'])}).ids,['d']);
+});

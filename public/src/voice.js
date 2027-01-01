@@ -250,17 +250,21 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    const previous=lastSelected&&places.find(p=>p.id===lastSelected);
    const previousLayer=previous&&(layers.some(l=>l.id==='help:'+previous.sourceCategory)?'help:'+previous.sourceCategory:previous.layer);
    const contextual=/\b(?:next|another)\b/.test(s);
-   const ids=layer?[layer]:contextual&&previousLayer&&layers.some(l=>l.id===previousLayer)?[previousLayer]:activeLayers.size===1?[...activeLayers]:[];
+   const ids=layer?[layer]:activeLayers.size===1?[...activeLayers]:contextual&&previousLayer&&layers.some(l=>l.id===previousLayer)?[previousLayer]:[];
    if(!ids.length)return {kind:'ambiguous',ids:[],message:'Which kind of location? Say, for example, next meditation spot.'};
    const nearest=!!relative||/\b(nearest|closest|nearby|near me)\b/.test(s);
    const unvisited=/\b(next|another|unvisited|remaining|not found|not completed)\b/.test(s);
-   const origin=state.current||(nearest?mapCentre:null);
+   const nearMe=/\b(?:near me|to me|my (?:position|pin)|from me)\b/.test(s);
+   // Conversational 'another nearby' follows the last grounded pin rather than
+   // an unrelated map centre. Explicit 'near me' still uses the manual position.
+   const followOrigin=contextual&&nearest&&!nearMe&&!relative&&previous&&ids.some(id=>matchesLayer(previous,id))?previous:null;
+   const origin=followOrigin||state.current||(nearest?mapCentre:null);
    if(nearest&&!origin)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
    const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id))&&(!/\banother\b/.test(s)||p.id!==lastSelected)&&(!relative||relative[3]*(p[relative[2]]-origin[relative[2]])<0));
    pool.sort((a,b)=>origin?distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
    if(!pool.length)return {kind:'ambiguous',ids:[],message:unvisited?'No unvisited locations remain in that selection.':'No mapped locations found.'};
    const name=layer==='help:gas-stations'?'petrol station':layer==='bus-stops'?'bus stop':'location';
-   const description=relative?('Nearest '+name+' '+relative[0]+' of '+(state.current?'your manual game pin':'map centre (not PS5 position)')):nearest?(state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
+   const description=relative?('Nearest '+name+' '+relative[0]+' of '+(state.current?'your manual game pin':'map centre (not PS5 position)')):nearest?(followOrigin?'Another unvisited '+name+' near '+followOrigin.name:state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
    return {kind:'focus',ids:[pool[0].id],layers:ids,description};
  }
  if(layer==='help:gas-stations'&&/\bgarages?\b/.test(s)&&!/(?:parking|storage|repair|mod|mechanic)/.test(s)&&!(/\b(?:gas|petrol|fuel) station\b/.test(s)))return {kind:'layers',ids:[layer]};

@@ -207,3 +207,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 
 @media(max-width:760px){body.voice-open .quick-rail{bottom:132px}}
 .gemini-status .source-link{font-size:12px}
+
+/* Compact map-first control palette, following familiar filter-chip and non-modal
+   map card patterns. County wordmarks are original typography, not official logos. */
+.county-select[hidden]{display:none!important}
+.county-switcher{position:absolute;z-index:5;top:97px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(6,minmax(64px,1fr));width:min(510px,calc(100% - 245px));gap:4px;pointer-events:auto}
+.county-wordmark{min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#30332de8;border:1px solid #71766a;border-radius:8px;color:#f2f2e9;padding:2px 4px;font:750 11px system-ui;letter-spacing:.035em;opacity:.83;transition:background .15s ease,opacity .15s ease}
+.county-wordmark strong{font-weight:850;letter-spacing:.02em;white-space:nowrap}.county-wordmark small{font-size:8px;letter-spacing:.12em;opacity:.87}
+.county-wordmark[aria-pressed=true]{background:#c5e6d2;border-color:#e2f7e9;color:#253c2c;opacity:1;box-shadow:0 1px 4px #27392b66}
+.county-wordmark:focus-visible{outline:2px solid #fff;outline-offset:2px;opacity:1}
+.quick-rail{width:92px;gap:5px;top:151px;bottom:auto}
+.quick-rail .rail-global{display:grid;grid-template-columns:repeat(2,44px);gap:4px}
+.quick-rail .filters{display:grid;grid-template-columns:repeat(2,44px);gap:4px;width:92px;max-width:92px;height:auto;max-height:none;overflow:visible;scrollbar-width:none;flex:none}
+.quick-rail .filters::-webkit-scrollbar{display:none}.quick-rail .chip{width:44px;min-width:44px;height:44px;min-height:44px}
+.layer-drawer{left:108px;max-width:calc(100% - 118px)}
+.location-context{display:grid;gap:7px;padding:9px 10px;border:1px solid #62695e;border-radius:8px;background:#30352e}
+.location-context div,.location-context .nearby-landmark{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;min-width:0}
+.location-context b{font-size:12px;line-height:1.25;color:#f2f4eb}.location-context span:not(.section-title),.location-context small{font-size:11px;line-height:1.45;color:#d1d8cd}
+.location-context .nearby-landmark{background:#3b4138;border:1px solid #74796a;border-radius:7px;padding:7px;min-height:44px;color:#f5f6ee}
+.progress-summary-line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;font-size:12px;color:#d5decf}
+.progress-summary-line b{color:#eef3e7}.progress-summary-line span{font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .county-switcher{top:62px;left:8px;right:8px;transform:none;width:auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .county-wordmark{height:40px;font-size:10px;min-height:40px}.county-wordmark small{font-size:7px}
+ .quick-rail{top:151px;left:8px;bottom:auto}.map-zoom{top:151px}.layer-drawer{top:151px;left:106px;max-width:calc(100% - 114px)}
+ body.voice-open .quick-rail{bottom:auto}
+ .right{max-height:calc(100% - 215px)}.right[data-mode=location]{max-height:44%}
+ body.voice-open .right{max-height:calc(100% - 260px)}
+}
+@media(max-height:620px){.quick-rail .filters{grid-template-columns:repeat(4,44px);width:188px;max-width:188px}.quick-rail{width:188px}.quick-rail .rail-global{grid-template-columns:repeat(2,44px)}}
+@media(prefers-reduced-motion:reduce){.county-wordmark{transition:none}}
