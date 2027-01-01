@@ -54,14 +54,15 @@ export function guideAnswer(question,places,state){
   const phrase=cleanText(question,500).toLowerCase();
   const hidden=GUIDES.find(g=>g.spoiler&&g.keywords.some(k=>phrase.includes(k)));
   if(hidden&&state.spoiler)return {kind:'notice',title:'Spoiler filter active',body:'This request matches a story-linked guide. Disable spoiler-safe mode if you want to view it.',steps:[],locations:[],source:MAP_SOURCE};
-  const matches=GUIDES.filter(g=>g.keywords.some(k=>phrase.includes(k))&&(!state.spoiler||!g.spoiler));
+  const directLocation=/\b(nearest|closest|near me|where is|where are|locate|find me)\b/.test(phrase)&&/\b(station|stations|gym|gyms|garage|garages|restaurant|restaurants|shop|shops|landmark|landmarks|gas)\b/.test(phrase);
+  const matches=directLocation?[]:GUIDES.filter(g=>g.keywords.some(k=>phrase.includes(k))&&(!state.spoiler||!g.spoiler));
   if(matches.length){
     const guide=matches[0]; const refs=guide.locations.map(id=>places.find(p=>p.id===id)).filter(Boolean);
     return {kind:'guide',title:guide.title,body:guide.summary,steps:[...guide.steps,'Your manually recorded progress: '+(state.counters[guide.id]||0)+'/'+guide.goal+' '+guide.unit+'.'],locations:refs.map(p=>p.id),source:guide.source,extraSource:guide.extraSource||null,guideId:guide.id};
   }
-  let lookup=phrase.replace(/\b(where|can|i|find|locate|nearest|next|show|me|the|to|a|an|what|is|are|near|in|gta|vi|6|please|go)\b/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
-  const nearest=phrase.includes('nearest')||phrase.includes('near me')||phrase.includes('next');
-  const lookupAliases={'train stations':'train','trains':'train','gyms':'gym','garages':'garage','gas stations':'gas','pay n spray':'paynspray','landmarks':'landmark','restaurants':'restaurant','shops':'shops'};
+  let lookup=phrase.replace(/\b(where|can|i|find|locate|nearest|closest|next|show|me|the|to|a|an|what|is|are|near|in|gta|vi|6|please|go)\b/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  const nearest=phrase.includes('nearest')||phrase.includes('closest')||phrase.includes('near me')||phrase.includes('next');
+  const lookupAliases={'train station':'train','train stations':'train','trains':'train','gyms':'gym','garages':'garage','gas stations':'gas','pay n spray':'paynspray','landmarks':'landmark','restaurants':'restaurant','shops':'shops'};
   lookup=lookupAliases[lookup]||lookup;
   const results=filterPlaces(places,{query:lookup,hideDone:true,completed:state.completed,nearest,current:state.current}).slice(0,5);
   if(nearest&&!state.current)return {kind:'notice',title:'Set your position first',body:'Choose a known place or tap the map in Set position mode. VicePilot has no console GPS connection.',steps:[],locations:[],source:MAP_SOURCE};

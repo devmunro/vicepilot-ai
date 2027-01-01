@@ -18,3 +18,8 @@ test('spoiler mode prevents story guide and can be intentionally enabled',()=>{a
 test('unknown questions fail honestly and nearest without origin asks for manual position',()=>{assert.equal(guideAnswer('Where is xyzqzz secret moonbase?',places,fresh()).title,'No exact source match');assert.equal(guideAnswer('Nearest gym',places,fresh()).title,'Set your position first')});
 test('manual position nearest suggestions ignore visited places',()=>{const result=guideAnswer('Nearest gym',places,{...fresh(),current:{x:-1038,y:-1265},completed:['L2858']});assert.ok(result.locations.length>0);assert.ok(!result.locations.includes('L2858'));assert.ok(result.locations.every(x=>places.some(p=>p.id===x)))});
 test('invalid imported backups, duplicates and counters are constrained',()=>{const s=normalize({...fresh(),completed:['L538','L538','invented'],route:['L538','bad'],current:{x:999999,y:0},counters:{'rail-tour':99,'unknown':123},captures:[{id:'x',data:'javascript:alert(1)'}]},places);assert.deepEqual(s.completed,['L538']);assert.deepEqual(s.route,['L538']);assert.equal(s.current,null);assert.equal(s.counters['rail-tour'],5);assert.equal(s.counters.unknown,undefined);assert.equal(s.captures.length,0);assert.equal(normalize({version:2},places).version,1)});
+
+test('direct train station requests use manual location instead of rail challenge prose',()=>{
+  const s={...DEFAULT_STATE,current:{x:0,y:0},completed:[]};
+  assert.equal(guideAnswer('Where is the nearest train station?',places,s).kind,'places');
+});
