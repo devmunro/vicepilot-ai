@@ -125,3 +125,9 @@ VicePilot uses the actual community-drawn [Open GTA 6 Map pin sprite](https://gt
 ### Map roadmap
 
 Follow-on work: enrich the verified spoiler-safe 100% checklist; add licensed/source-linked location photos; district/county filtering; smarter routes through unfinished objectives; verified spawn chapter/time context where known; preserve stable location IDs; improve backup/import resilience; keep canvas and clustering fast on older phones; prepare a versioned catalogue for future Online coverage. Do not assume unverified game requirements or spawn conditions.
+
+### County focus and contextual voice
+
+Select one of five counties or say “show collectibles in Kelly County”. The map fits its sourced county outline and dims outside; filtering, search, selection and voice navigation stay in that county until cancelled. Clear restores the previous map camera and layer selection. The community boundary data is [GTADB gtageolib](https://github.com/rolux/gtageolib), CC BY 4.0: 857 administrative pieces dissolved along shared edges into exact supplied boundary rings, not Rockstar official survey lines. No guessed geometry or large geographic download is included. Some offshore reports are outside all counties.
+
+“Show the petrol station next to Chapter 2 motel” resolves the Starlet Motel source landmark, then finds the nearest mapped petrol station; the selected pin offers up to three nearby unvisited records within 250 m. Distances are straight-line, not roads. “Mark Golf Pro complete”, “I've done Rail Tour”, “mark 2 Rail Tour”, “unmark Rail Tour” use bounded native challenge counters independently of map pin progress; a multi-challenge change requires confirmation and voice undo supports either type. Recording remains explicit Send, and the editable voice input rotates examples while idle.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback,bestLayerForPlace} from '../public/src/voice.js';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback,bestLayerForPlace,nearbyDiscoveries} from '../public/src/voice.js';
 import {createGeminiResolver,validateVoiceRequest,geminiConfigured} from '../gemini.mjs';
 const places=[{id:'a',name:'Fishing Shacks',layer:'gang',sourceCategory:'illegal-operations',x:0,y:0,tags:['Kingfishers: Fishing Shacks','swamp north']},{id:'b',name:'Manatee Motel',layer:'gang',sourceCategory:'illegal-operations',x:10,y:10,tags:['Kingfishers: Manatee Motel','swamp south']},{id:'m',name:'Meditation',layer:'meditation',x:1,y:2,tags:[]},{id:'k',name:'Kenton relic 1',layer:'treasure',sourceCategory:'kenton-relics',x:2,y:3,tags:[]}];
 const layers=[{id:'help:illegal-operations',name:'Illegal operations'},{id:'meditation',name:'Meditation spots'},{id:'help:kenton-relics',name:'Kenton relics'}];
@@ -129,4 +129,45 @@ test('voice category synonyms resolve exact actual layers',()=>{
  for(const [q,id] of [['show putt putt','minigolf'],['show wank scans','waink'],['show rail stations','train-stations'],['show parachuting','basejump'],['show gun shops','ammu'],['show all gators','alligators'],['show bridge flights','bridge']]){
   const r=parseVoiceCommand(q,c);assert.equal(r.kind,'layers',q);assert.deepEqual(r.ids,[id],q);
  }
+});
+
+test('named challenge completion is exact, bounded, confirmed in bulk and separate from location tracking',()=>{
+ for(const q of ['mark Golf Pro complete','I have completed Golf Pro','mark Golf Pro challenge complete']){
+  const c=parse(q);assert.equal(c.kind,'challenge-progress',q);assert.deepEqual(c.updates,[{id:'golf-pro',value:2}]);
+ }
+ assert.deepEqual(parse("I've done Rail Tour").updates,[{id:'rail-tour',value:5}]);
+ assert.deepEqual(parse('unmark Rail Tour').updates,[{id:'rail-tour',value:0}]);
+ assert.deepEqual(parse('mark 2 Rail Tour').updates,[{id:'rail-tour',value:2}]);
+ assert.equal(parse('mark 999 Rail Tour').kind,'ambiguous');
+ const bulk=parse('mark Rail Tour and Golf Pro complete');assert.equal(bulk.confirm,true);assert.equal(bulk.updates.length,2);
+ assert.equal(parse('mark Rail Tour and unknown challenge complete').kind,'ambiguous');
+ const place={id:'golf',name:'Golf Pro',layer:'minigolf',x:0,y:0,tags:[]};
+ const c={...context,places:[...places,place],labels:buildVoiceLabels([...places,place])};
+ assert.equal(parseVoiceCommand('mark Golf Pro',c).kind,'ambiguous');
+ assert.equal(parseVoiceCommand('mark Golf Pro challenge complete',c).kind,'challenge-progress');
+});
+test('chapter two motel spoken adjacency finds actual Alpha Gas and nearby documented finds',()=>{
+ const a=JSON.parse(fs.readFileSync(new URL('../public/data/activities.json',import.meta.url))).places;
+ const e=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places;
+ const overlay=new Map(e.map(p=>[p.id,p]));const records=[...a.map(p=>({...p,sourceCategory:overlay.get(p.id)?.sourceCategory})),...e.filter(p=>p.id.startsWith('H-'))];
+ const c={places:records,layers:[{id:'help:gas-stations',name:'Gas stations'}],labels:buildVoiceLabels(records),state:{completed:[],current:null},activeLayers:new Set()};
+ for(const q of ['show me the petrol station next to the chapter 2 motel','find a garage across the road from Jason’s motel','nearest petrol station to chapter two motel']){
+   const r=parseVoiceCommand(q,c);assert.equal(r.kind,'focus',q);assert.deepEqual(r.ids,['O-gas-station-001'],q);assert.equal(r.anchorId,'O-safehouse-003');
+ }
+ const discoveries=nearbyDiscoveries(records.find(p=>p.id==='O-gas-station-001'),records);
+ assert.equal(discoveries.length,3);
+ assert.ok(discoveries.some(x=>x.p.id==='O-comics-008'));
+ assert.ok(discoveries.some(x=>x.p.id==='O-stunt-jump-043'));
+ assert.ok(discoveries.every(x=>x.metres<=250));
+});
+
+test('global icon reset synonyms are explicit and western descriptive clues use only known candidate pins',()=>{
+ assert.equal(parse('show all icons').global,true);assert.equal(parse('show all icons').ids.length,layers.length);
+ assert.deepEqual(parse('hide all icons').ids,[]);
+ const a=JSON.parse(fs.readFileSync(new URL('../public/data/activities.json',import.meta.url))).places;
+ const c={...context,places:a,labels:buildVoiceLabels(a)};
+ const r=parseVoiceCommand('show the platform on the left-hand side of the map',c);
+ assert.equal(r.kind,'ambiguous');assert.ok(r.ids.length>1);
+ assert.ok(r.ids.every(id=>{const p=a.find(p=>p.id===id);return p.x<0&&/platform/i.test(p.name);}));
+ assert.equal(parseVoiceCommand('show the qzxnosuchobject on left hand side of the map',c).ids.length,0);
 });

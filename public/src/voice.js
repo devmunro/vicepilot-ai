@@ -1,6 +1,6 @@
 /** Pure game command parsing, stable labels and explicit bounded local mutations. */
 import {matchesLayer, resolveLayerRequest} from './layers.js';
-import {distance} from './domain.js';
+import {distance,GUIDES} from './domain.js';
 const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,' ').trim();
 // Speech recognition often emits repeated cardinals and splits compound words.
 // Normalize only command fillers and clearly directional superlatives, not place names.
@@ -105,7 +105,8 @@ export function bestLayerForPlace(p,layers){
  return ['help:'+p.sourceCategory,p.layer,'base:'+p.category].find(id=>id&&layers.some(l=>l.id===id))||null;
 }
 function knownAnchor(name,places,labels){
- const q=norm(name).replace(/^the /,'');
+ let q=norm(name).replace(/^the /,'');
+ if(/^(?:(?:chapter (?:2|two) )motel|jason(?: s)? motel|motel (?:in|from) chapter (?:2|two)|jason(?: s)? motel in chapter (?:2|two))$/.test(q))q='starlet motel';
  const exact=places.filter(p=>[norm(p.name),norm(String(p.name).split(',')[0]),norm(labels.get(p.id)?.display)].some(n=>n&&n.replace(/^the /,'')===q));
  if(exact.length===1)return {place:exact[0]};
  // A vague region has no exact fictional coordinate. Do not infer one from arbitrary POIs.
@@ -114,10 +115,10 @@ function knownAnchor(name,places,labels){
 }
 function resolveRelative(s,context){
  const {places,layers,labels,state,lastSelected,mapCentre}=context;
- const m=s.match(/^(.+?)\s+(?:(north|south|east|west)(?:ern)? of|(?:nearest|closest) to|near|close to|to|from)\s+(.+)$/);
+ const m=s.match(/^(.+?)\s+(?:(north|south|east|west)(?:ern)? of|next to|across (?:the )?(?:road|street) from|beside|(?:nearest|closest) to|near|close to|to|from)\s+(.+)$/);
  if(!m)return null;
  const [_,target,direction,ref]=m;
- if(!direction&&!/\b(?:nearest|closest|near|nearby|close)\b/.test(s))return null;
+ if(!direction&&!/\b(?:nearest|closest|near|nearby|close|next to|beside|across)\b/.test(s))return null;
  // Prevent generic movement verbs from being treated as a landmark reference.
  if(/^(?:show|find|take|lead|navigate|go)(?: me| us)?$/.test(target))return null;
  const layer=voiceLayer(target,layers);if(!layer)return null;
@@ -130,14 +131,51 @@ function resolveRelative(s,context){
  const pool=places.filter(p=>matchesLayer(p,layer)&&p.id!==origin.id&&(!dir||dir[1]*(p[dir[0]]-origin[dir[0]])>0)&&(!/\b(?:unvisited|not found|remaining)\b/.test(target)||!done.has(p.id))).sort((a,b)=>distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id));
  if(!pool.length)return {kind:'ambiguous',ids:[],message:'No mapped matches in that direction.'};
  const originName=relativeSelf?(state.current?'your manual game pin':'map centre (not PS5 position)'):origin.name;
- return {kind:'focus',ids:[pool[0].id],layers:[layer],description:'Nearest '+(layer==='help:gas-stations'?'petrol station':'location')+(direction?' '+direction+' of ':' to ')+originName};
+ return {kind:'focus',ids:[pool[0].id],layers:[layer],description:'Nearest '+(layer==='help:gas-stations'?'petrol station':'location')+(direction?' '+direction+' of ':' to ')+originName,anchorId:origin.id||null};
+}
+export function nearbyDiscoveries(origin,places,completed=[],radius=250){
+ if(!origin)return [];
+ const allowed=new Set(['stunt','magazine','card','package','treasure','safe','loot','waink','flamingo','meteorite','underwater','bridge','knife','basejump']);
+ const done=new Set(completed);const ranked=places.filter(p=>p.id!==origin.id&&!done.has(p.id)&&allowed.has(p.layer)).map(p=>({p,metres:distance(p,origin)})).filter(r=>r.metres<=radius).sort((a,b)=>a.metres-b.metres||a.p.id.localeCompare(b.p.id));
+ // Prioritise a named challenge and nearby magazine/collectible when present; never claim an exact game requirement.
+ const chosen=[],seen=new Set(),kind=p=>p.layer==='magazine'&&/comic/i.test(p.type||'')?'comic':p.layer;
+ for(const layer of ['comic','stunt','magazine']){const row=layer==='stunt'?(ranked.find(r=>kind(r.p)===layer&&norm(r.p.name)!=='stunt jump')||ranked.find(r=>kind(r.p)===layer)):ranked.find(r=>kind(r.p)===layer);if(row){chosen.push(row);seen.add(layer)}}
+ for(const row of ranked){if(chosen.length>=3)break;const key=kind(row.p);if(!seen.has(key)){chosen.push(row);seen.add(key)}}
+ return chosen.sort((a,b)=>a.metres-b.metres);
+}
+export function parseChallengeProgress(s,places,guides=GUIDES){
+ const m=s.match(/^(?:i ve |i have |i )?(?:(already )?(done|completed|found|marked)|mark|complete|unmark|remove)\s+(.+)$/);
+ if(!m)return null;
+ const raw=m[3],unmark=/^(?:unmark|remove)/.test(s),explicit=/\b(?:challenge|challenges|as complete|complete|completed)\b/.test(raw);
+ let target=raw.replace(/^(?:the )?(?:challenge|challenges) /,'').replace(/ (?:as )?(?:complete|completed)$/,'').replace(/ (?:challenge|challenges)$/,'').trim();
+ const exact=t=>guides.filter(g=>g.official&&norm(g.title)===t);
+ const number=target.match(/^(\d+) (?:of )?(.+)$/);if(number)target=number[2];
+ const terms=target.split(/ (?:and|plus) /);
+ const whole=exact(target);const matches=whole.length?[whole]:terms.map(t=>{const hit=exact(t);return hit.length||!explicit?hit:guides.filter(g=>g.official&&g.keywords?.some(k=>norm(k)===t))});
+ if(!matches.some(x=>x.length))return explicit&&/\bchallenges?\b/.test(raw)?{kind:'ambiguous',ids:[],message:'Use an exact challenge name. No progress changed.'}:null;
+ if(matches.some(x=>x.length!==1)||number&&matches.length!==1)return {kind:'ambiguous',ids:[],message:'Name each challenge exactly. No progress changed.'};
+ const entries=matches.map(x=>x[0]);
+ if(!explicit&&places.some(p=>entries.some(g=>norm(p.name)===norm(g.title))))return {kind:'ambiguous',ids:[],message:'Say “mark '+entries[0].title+' challenge complete” or choose the location pin.'};
+ const n=number?Number(number[1]):null;if(n!==null&&(!Number.isSafeInteger(n)||n<0||n>entries[0].goal||unmark))return {kind:'ambiguous',ids:[],message:'Enter a challenge count between 0 and '+entries[0].goal+'. No progress changed.'};
+ return {kind:'challenge-progress',updates:entries.map(g=>({id:g.id,value:unmark?0:n??g.goal})),description:(unmark?'Unmarked ':number?'Set challenge progress: ':'Completed ')+entries.map(g=>g.title+(number?' '+n+'/'+g.goal:'')).join(', '),confirm:entries.length>1};
+}
+function broadDirectionalClue(s,{places,layers,labels}){
+ const directions=[[/\b(?:left(?: hand)? side|west(?:ern)? (?:side|part|half))\b/,'west','x',-1],[/\b(?:right(?: hand)? side|east(?:ern)? (?:side|part|half))\b/,'east','x',1],[/\b(?:top(?: side)?|north(?:ern)? (?:side|part|half)) (?:of|on) (?:the )?map\b/,'north','y',1],[/\b(?:bottom(?: side)?|south(?:ern)? (?:side|part|half)) (?:of|on) (?:the )?map\b/,'south','y',-1]];
+ const match=directions.find(([re])=>re.test(s));if(!match)return null;
+ const [re,label,axis,sign]=match;
+ const target=s.replace(re,' ').replace(/\b(?:map|side|of|on|in|the|hand|show|find|me|a|an|there|is|are|where|can|you|please|located|at|to)\b/g,' ').replace(/\s+/g,' ').trim();
+ if(!target)return {kind:'ambiguous',ids:[],message:'What are you looking for on the '+label+' side?'};
+ const ranked=voiceCandidates(target,places,layers,labels).filter(r=>sign*r.p[axis]>0);
+ if(!ranked.length)return {kind:'ambiguous',ids:[],message:'No sourced “'+target+'” match on the '+label+' side.'};
+ const unique=[];for(const r of ranked){if(!unique.some(p=>norm(p.name)===norm(r.p.name)&&distance(p,r.p)<30))unique.push(r.p);if(unique.length===6)break;}
+ return {kind:'ambiguous',ids:unique.map(p=>p.id),message:'Possible '+target+' matches on the '+label+' side. Choose the correct pin.'};
 }
 export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers,lastSelected=null,mapCentre=null}){
  const s=normalizeVoice(input);
  if(!s)return {kind:'unknown'};
  if(/^(?:how (?:do|can|should) (?:i|we)|how to|give me a guide|explain the challenge)\b/.test(s))return {kind:'guide'};
- if(/\b(?:hide|turn off|disable|clear)\s+(?:all\s+)?(?:map\s+)?(?:markers?|pins?|layers?)\b/.test(s))return {kind:'layers',ids:[]};
- if(/\b(?:show|turn on|enable)\s+all\s+(?:map\s+)?(?:markers?|pins?|layers?)\b/.test(s))return {kind:'layers',ids:layers.map(l=>l.id)};
+ if(/\b(?:hide|turn off|disable|clear)\s+(?:all\s+)?(?:map\s+)?(?:markers?|pins?|layers?|icons?|flags?)\b/.test(s)||/^(?:hide|clear) all$/.test(s))return {kind:'layers',ids:[],global:true};
+ if(/\b(?:show|turn on|enable)\s+all\s+(?:map\s+)?(?:markers?|pins?|layers?|icons?|flags?)\b/.test(s)||/^show all$/.test(s))return {kind:'layers',ids:layers.map(l=>l.id),global:true};
  if(/\b(?:undo|revert)\b/.test(s))return {kind:'undo'};
  if(/^(?:show (?:me )?(?:it|that|that (?:place|location|one|pin)|the same (?:place|location|one|pin)) again|where was (?:it|that)|show again)$/.test(s)){
   const p=places.find(p=>p.id===lastSelected);if(!p)return {kind:'ambiguous',ids:[],message:'Choose a location first, then say “show it again”.'};
@@ -150,6 +188,7 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
     const lhs=correction[1].replace(/^.*\bit s /,'').replace(/^.*\bactually /,'');const rhs=/^[a-z]$/.test(correction[2])?lhs.replace(/ [a-z]$/,'')+' '+correction[2]:correction[2];const left=exactTarget(lhs,places,layers,labels),right=exactTarget(rhs,places,layers,labels);
     if(left.place&&right.place&&left.place.id!==right.place.id)return {kind:'progress',add:[left.place.id],remove:[right.place.id],description:'Correct tracked location'};
  }
+ const challenge=parseChallengeProgress(s,places);if(challenge)return challenge;
  const mark=s.match(/^(?:i ve |i have |i )?(?:(?:already )?(done|completed|found|marked)|mark|complete|unmark|remove|not done|haven t completed)\s+(.+)$/);
  if(mark){const target=mark[2], unmark=/^(?:unmark|remove|not done|haven t)/.test(s);
    if(/^all\b/.test(target)){const layer=voiceLayer(target,layers);if(layer){const bulkLayers=/\bkenton\b/.test(target)&&!/(?:relic|treasure)s?\b/.test(target)?['help:kenton-relics','help:kenton-treasures']:[layer];const ids=places.filter(p=>bulkLayers.some(id=>matchesLayer(p,id))).map(p=>p.id);return {kind:'progress',add:unmark?[]:ids,remove:unmark?ids:[],description:(unmark?'Unmark ':'Mark ')+ids.length+' locations',confirm:true}}}
@@ -157,6 +196,7 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    const r=exactTarget(target,places,layers,labels);if(r.place)return {kind:'progress',add:unmark?[]:[r.place.id],remove:unmark?[r.place.id]:[],description:unmark?'Unmark location':'Mark location'};
    return {kind:'ambiguous',ids:(r.choices||[]).map(p=>p.id),message:'Which precise location? Use its stable letter or open the pin. No progress changed.'};
  }
+ const clue=broadDirectionalClue(s,{places,layers,labels});if(clue)return clue;
  const landmarkRelative=resolveRelative(s,{places,layers,labels,state,lastSelected,mapCentre});if(landmarkRelative)return landmarkRelative;
  const layer=voiceLayer(s,layers);
  if(layer==='help:stunt-jumps'&&/^(?:(?:show|find|display|map|turn on|where are)(?: me)?\s+)?(?:(?:all|the)\s+)*(?:stunt|unique) jumps?(?:\s+(?:locations?|markers?|pins?|on the map))?$/.test(s))return {kind:'layers',ids:[layer]};

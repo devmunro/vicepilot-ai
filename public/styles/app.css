@@ -159,3 +159,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 .quick-rail .quick-icon,.layer-dot{width:28px;height:32px}
 .quick-rail .chip{min-height:44px}
 .layer-dot:has(.licensed-pin),.layer-toggle[aria-pressed=true] .layer-dot:has(.licensed-pin){background:transparent}
+
+.county-select{pointer-events:auto;min-height:44px;max-width:145px;border:1px solid #71766a;background:#30332dee;color:#f6f6ef;border-radius:8px;padding:0 7px;font:600 12px system-ui}
+.county-clear{position:absolute;z-index:3;right:64px;top:148px;max-width:55%;border:1px solid #71766a;border-radius:8px;padding:8px 10px;background:#30332dee;color:#f6f6ef;font:600 11px system-ui;text-align:left;box-shadow:0 2px 7px #0004}
+.county-clear[hidden]{display:none}
+.nearby-list{display:grid;gap:6px}.nearby-list button{background:#363a32;color:#f7f4e8;border:1px solid #777b6f;border-radius:8px;padding:7px;text-align:left;display:flex;align-items:center;gap:8px}.nearby-list button span:last-child{flex:1;font-size:12px}.nearby-list small{display:block;color:#c2c7bc}
+@media(max-width:760px){.county-select{max-width:125px;font-size:11px}.county-clear{top:138px;right:60px}}

@@ -1,33 +1,56 @@
+import {countyWorldRings,countyContains,countyLabelPoint} from './counties.js?v=5.2.5';
 import {gameToWorld,worldToGame,COLORS} from './domain.js';
-import {pinStyle} from './layers.js?v=5.2.4';
-import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.4';
+import {pinStyle} from './layers.js?v=5.2.5';
+import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.5';
 /** Canvas rendering avoids thousands of DOM markers; only visible native tiles requested. */
 export class PilotMap{
   constructor(canvas,tiles,{onPick,onPosition}){
     this.canvas=canvas;onIconAtlasReady(()=>this.schedule());this.ctx=canvas.getContext('2d');this.tiles=new Set(tiles.map(t=>t.join(':')));this.onPick=onPick;this.onPosition=onPosition;
-    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.markerBuckets=new Map();this.markerById=new Map();this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.frame=0;this.pointers=new Map();this.hit=[];
+    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.markerBuckets=new Map();this.markerById=new Map();this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.county=null;this.countyLabels=[];this.cameraAnimation=0;this.countyPath=null;this.countyOutline=null;this.frame=0;this.pointers=new Map();this.hit=[];
     new ResizeObserver(()=>this.resize()).observe(canvas);
     canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoomBy(e.deltaY<0?.5:-.5,e.offsetX,e.offsetY)},{passive:false});
-    canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY,startX:e.offsetX,startY:e.offsetY});if(this.pointers.size===2){this.pinch=this.span();this.dragged=true;}else this.dragged=false;});
+    canvas.addEventListener('pointerdown',e=>{this.cancelCamera();canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY,startX:e.offsetX,startY:e.offsetY});if(this.pointers.size===2){this.pinch=this.span();this.dragged=true;}else this.dragged=false;});
     canvas.addEventListener('pointermove',e=>{
       const before=this.pointers.get(e.pointerId);if(!before)return;
       const x=e.offsetX,y=e.offsetY,dx=x-before.x,dy=y-before.y;this.pointers.set(e.pointerId,{...before,x,y});
       if(this.pointers.size===2){const span=this.span();if(this.pinch>0&&span>0){const a=[...this.pointers.values()];this.zoomBy(Math.log2(span/this.pinch),(a[0].x+a[1].x)/2,(a[0].y+a[1].y)/2);}this.pinch=span;this.dragged=true;}
       else{if(Math.hypot(x-before.startX,y-before.startY)>5)this.dragged=true;if(this.dragged){this.center.x-=dx/this.scale;this.center.y-=dy/this.scale;this.clamp();this.schedule();}}
     });
-    const end=(e)=>{if(!this.pointers.has(e.pointerId))return;this.pointers.delete(e.pointerId);if(!this.dragged&&!this.pointers.size&&e.type==='pointerup'){if(this.positionMode){this.onPosition(worldToGame(this.screenToWorld(e.offsetX,e.offsetY)));}else{const hits=this.hit.filter(h=>Math.hypot(h.s.x-e.offsetX,h.s.y-e.offsetY)<16);if(hits.length){const hit=hits.sort((a,b)=>Math.hypot(a.s.x-e.offsetX,a.s.y-e.offsetY)-Math.hypot(b.s.x-e.offsetX,b.s.y-e.offsetY))[0];if(hit.count>1&&this.zoom<5)this.zoomBy(Math.min(1.5,5-this.zoom),hit.s.x,hit.s.y);else this.onPick(hit.p.id);}}}this.pinch=0;};
+    const end=(e)=>{if(!this.pointers.has(e.pointerId))return;this.pointers.delete(e.pointerId);if(!this.dragged&&!this.pointers.size&&e.type==='pointerup'){if(this.positionMode){const point=worldToGame(this.screenToWorld(e.offsetX,e.offsetY));if(!this.county||countyContains(this.county,point.x,point.y))this.onPosition(point);}else{const hits=this.hit.filter(h=>Math.hypot(h.s.x-e.offsetX,h.s.y-e.offsetY)<16);if(hits.length){const hit=hits.sort((a,b)=>Math.hypot(a.s.x-e.offsetX,a.s.y-e.offsetY)-Math.hypot(b.s.x-e.offsetX,b.s.y-e.offsetY))[0];if(hit.count>1&&this.zoom<5)this.zoomBy(Math.min(1.5,5-this.zoom),hit.s.x,hit.s.y);else this.onPick(hit.p.id);}}}this.pinch=0;};
     canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
-    canvas.addEventListener('keydown',e=>{const d=80/this.scale;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','+','-','=','Home'].includes(e.key))e.preventDefault();switch(e.key){case'ArrowUp':this.center.y-=d;break;case'ArrowDown':this.center.y+=d;break;case'ArrowLeft':this.center.x-=d;break;case'ArrowRight':this.center.x+=d;break;case'+':case'=':this.zoomBy(.5);return;case'-':this.zoomBy(-.5);return;case'Home':this.reset();return;}this.clamp();this.schedule();});
+    canvas.addEventListener('keydown',e=>{const d=80/this.scale;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','+','-','=','Home'].includes(e.key)){e.preventDefault();this.cancelCamera();}switch(e.key){case'ArrowUp':this.center.y-=d;break;case'ArrowDown':this.center.y+=d;break;case'ArrowLeft':this.center.x-=d;break;case'ArrowRight':this.center.x+=d;break;case'+':case'=':this.zoomBy(.5);return;case'-':this.zoomBy(-.5);return;case'Home':this.reset();return;}this.clamp();this.schedule();});
   }
   get scale(){return 2**this.zoom}
   span(){const a=[...this.pointers.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
-  clamp(){this.center.x=Math.max(0,Math.min(1024,this.center.x));this.center.y=Math.max(0,Math.min(1024,this.center.y))}
+  clamp(){const b=this.countyBounds||[0,0,1024,1024];this.center.x=Math.max(b[0],Math.min(b[2],this.center.x));this.center.y=Math.max(b[1],Math.min(b[3],this.center.y))}
+  setCountyLabels(counties){this.countyLabels=counties.map(c=>({name:c.name,w:gameToWorld(countyLabelPoint(c))}));this.schedule();}
+  cancelCamera(){if(this.cameraAnimation){cancelAnimationFrame(this.cameraAnimation);this.cameraAnimation=0;}}
+  animateCamera(center,zoom){
+    this.cancelCamera();const start={...this.center},startZoom=this.zoom;const duration=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:260;
+    if(!duration){this.center=center;this.zoom=zoom;this.clamp();this.schedule();return;}
+    let t0;const tick=now=>{t0??=now;const t=Math.min(1,(now-t0)/duration),ease=1-(1-t)**3;this.center={x:start.x+(center.x-start.x)*ease,y:start.y+(center.y-start.y)*ease};this.zoom=startZoom+(zoom-startZoom)*ease;this.clamp();this.schedule();this.cameraAnimation=t<1?requestAnimationFrame(tick):0;};
+    this.cameraAnimation=requestAnimationFrame(tick);
+  }
+  setCounty(county){
+    this.cancelCamera();const previous=this.camera();this.county=county;this.countyPath=null;this.countyOutline=null;this.countyBounds=null;
+    if(county){const rings=countyWorldRings(county),points=rings.flat();this.countyBounds=[Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))];const outline=new Path2D();for(const r of rings){r.forEach((p,i)=>i?outline.lineTo(p.x,p.y):outline.moveTo(p.x,p.y));outline.closePath()}this.countyOutline=outline;const mask=new Path2D();mask.rect(-5000,-5000,11024,11024);mask.addPath(outline);this.countyPath=mask;this.fitWorld();const target=this.camera();this.center=previous.center;this.zoom=previous.zoom;this.clamp();this.animateCamera(target.center,target.zoom);}
+    this.schedule();
+  }
+  camera(){return {center:{...this.center},zoom:this.zoom}}
+  restoreCamera(camera){if(camera)this.animateCamera({...camera.center},camera.zoom);}
   resize(){const r=this.canvas.getBoundingClientRect();if(!r.width||!r.height)return;this.width=r.width;this.height=r.height;if(this.initialFit){this.initialFit=false;this.fitWorld();}const dpr=Math.min(window.devicePixelRatio||1,2);this.canvas.width=Math.round(r.width*dpr);this.canvas.height=Math.round(r.height*dpr);this.ctx.setTransform(dpr,0,0,dpr,0,0);this.schedule()}
   screenToWorld(x,y){return {x:this.center.x+(x-this.width/2)/this.scale,y:this.center.y+(y-this.height/2)/this.scale}}
   worldToScreen(p){return {x:(p.x-this.center.x)*this.scale+this.width/2,y:(p.y-this.center.y)*this.scale+this.height/2}}
-  zoomBy(d,x=this.width/2,y=this.height/2){const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
-  fitWorld(){this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){this.fitWorld();this.schedule()}
-  focus(p,{upper=false,overview=false}={}){this.center=gameToWorld(p);this.zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)this.center.y+=this.height*.23/this.scale;this.clamp();this.schedule()}
+  zoomBy(d,x=this.width/2,y=this.height/2){this.cancelCamera();const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
+  fitWorld(){if(this.countyBounds){const [a,b,c,d]=this.countyBounds;this.center={x:(a+c)/2,y:(b+d)/2};this.zoom=Math.max(-1,Math.min(4,Math.log2(Math.min(this.width*.76/Math.max(1,c-a),this.height*.72/Math.max(1,d-b)))));return;}this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){const old=this.camera();this.fitWorld();const target=this.camera();this.center=old.center;this.zoom=old.zoom;this.animateCamera(target.center,target.zoom)}
+  focus(p,{upper=false,overview=false}={}){const center=gameToWorld(p),zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)center.y+=this.height*.23/(2**zoom);this.animateCamera(center,zoom)}
+  fitPoints(points){
+    if(!points?.length)return;
+    if(points.length===1){this.focus(points[0],{upper:window.innerWidth<=760,overview:true});return;}
+    const world=points.map(gameToWorld);const minX=Math.min(...world.map(p=>p.x)),maxX=Math.max(...world.map(p=>p.x)),minY=Math.min(...world.map(p=>p.y)),maxY=Math.max(...world.map(p=>p.y));
+    const center={x:(minX+maxX)/2,y:(minY+maxY)/2},zoom=Math.max(-1,Math.min(3,Math.log2(Math.min(this.width*.72/Math.max(20,maxX-minX),this.height*.62/Math.max(20,maxY-minY)))));
+    if(window.innerWidth<=760)center.y+=this.height*.16/(2**zoom);this.animateCamera(center,zoom);
+  }
   setState(state){
     if(state.markers&&state.markers!==this.markers){this.markerBuckets=new Map();this.markerById=new Map();for(const p of state.markers){const w=gameToWorld(p);const gx=Math.floor(w.x/32),gy=Math.floor(w.y/32),key=gx+':'+gy;const entry={p,w};if(!this.markerBuckets.has(key))this.markerBuckets.set(key,[]);this.markerBuckets.get(key).push(entry);this.markerById.set(p.id,entry);}}
     Object.assign(this,state);this.schedule()
@@ -42,6 +65,12 @@ export class PilotMap{
     for(let y=startY;y<=endY;y++)for(let x=startX;x<=endX;x++){
       const s=this.worldToScreen({x:x*tileW,y:y*tileW}),sw=tileW*this.scale,im=this.tile(z,x,y);
       if(im?.complete&&im.naturalWidth&&!im.failed)c.drawImage(im,s.x,s.y,sw+.35,sw+.35);else if(z>0){const parent=this.tile(z-1,Math.floor(x/2),Math.floor(y/2));if(parent?.complete&&parent.naturalWidth&&!parent.failed){const half=parent.naturalWidth/2;c.drawImage(parent,(x%2)*half,(y%2)*half,half,half,s.x,s.y,sw+.35,sw+.35);}}
+    }
+    // One cached world-space Path2D mask: no per-frame point-in-polygon checks or blur.
+    if(this.countyPath){c.save();c.translate(w/2,h/2);c.scale(this.scale,this.scale);c.translate(-this.center.x,-this.center.y);c.fillStyle='rgba(16,21,22,.64)';c.fill(this.countyPath,'evenodd');c.strokeStyle='rgba(244,231,190,.95)';c.lineWidth=2/this.scale;c.stroke(this.countyOutline);c.restore();}
+    if(this.zoom<2.25||this.county){
+      const boxes=[];c.font='600 '+(this.width<=500?10:12)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.lineWidth=3;c.strokeStyle='rgba(23,31,29,.82)';c.fillStyle='rgba(244,231,190,.86)';
+      for(const item of this.countyLabels){if(this.county&&item.name!==this.county.name)continue;const s=this.worldToScreen(item.w),text=item.name.toUpperCase(),half=c.measureText(text).width/2;if(s.x<half||s.x>w-half||s.y<30||s.y>h-20||boxes.some(b=>Math.abs(s.x-b.x)<half+b.half+4&&Math.abs(s.y-b.y)<15))continue;boxes.push({x:s.x,y:s.y,half});c.strokeText(text,s.x,s.y);c.fillText(text,s.x,s.y);}
     }
     // Route is a schematic straight-line order, not road navigation.
     if(this.route.length){const all=this.current?[this.current,...this.route]:this.route;c.beginPath();all.forEach((p,i)=>{const s=this.worldToScreen(gameToWorld(p));i?c.lineTo(s.x,s.y):c.moveTo(s.x,s.y)});c.lineWidth=3;c.strokeStyle='#f5c25b';c.setLineDash([8,6]);c.stroke();c.setLineDash([]);}
@@ -58,6 +87,6 @@ export class PilotMap{
  }c.beginPath();c.arc(s.x,s.y,r,0,Math.PI*2);c.fillStyle=mixed?'#f0e5c9':done?'#304b4b':p.colour||style.colour;c.fill();c.lineWidth=selected?3:2;c.strokeStyle=selected?'#fff':'#12222e';c.stroke();{c.fillStyle=done?'#b8f3df':'#10232d';c.font='bold '+(count>1?10:13)+'px system-ui';c.textAlign='center';c.textBaseline='middle';if(done||count>1)c.fillText(done?'✓':count>99?'99+':String(count),s.x,s.y);else drawIcon(c,p,s.x,s.y,r*1.5);}this.hit.push({p,s,count});};
     for(const {p,s,count,mixed}of grid.values())drawPin(p,s,count,false,mixed);
     for(const id of force){const entry=this.markerById.get(id);if(entry)drawPin(entry.p,this.worldToScreen(entry.w),1,true);}
-    if(this.current){const s=this.worldToScreen(gameToWorld(this.current));c.beginPath();c.arc(s.x,s.y,12,0,Math.PI*2);c.fillStyle='#4ee4d8';c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(s.x,s.y,4,0,Math.PI*2);c.fillStyle='#10222d';c.fill();}
+    if(this.current&&(!this.county||countyContains(this.county,this.current.x,this.current.y))){const s=this.worldToScreen(gameToWorld(this.current));c.beginPath();c.arc(s.x,s.y,12,0,Math.PI*2);c.fillStyle='#4ee4d8';c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(s.x,s.y,4,0,Math.PI*2);c.fillStyle='#10222d';c.fill();}
   }
 }
