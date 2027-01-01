@@ -7,7 +7,11 @@ const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/
 export function normalizeVoice(input){
  let s=norm(input).replace(/\b(?:uh|um|erm|hmm|please)\b/g,' ').replace(/\s+/g,' ').trim();
  for(const d of ['north','south','east','west']){
+   // Recognizer occasionally merges "southmost" into "Southface". Only reinterpret
+   // this disfluency before generic map categories, not an unrelated named place.
+   s=s.replace(new RegExp('\\b'+d+'\\s*face(?=\\s+(?:petrol|gas|fuel)\\s+(?:stations?|pumps?)|\\s+garages?)','g'),d+'most');
    s=s.replace(new RegExp('\\b(?:'+d+'\\s+'+d+'|'+d+'(?:ern)?\\s+most|most\\s+'+d+'(?:ern)?|'+d+'(?:ern)?(?:est|ist|most))\\b','g'),d+'most');
+   s=s.replace(new RegExp('\\b'+d+'most\\s+'+d+'(?:ern)?\\b','g'),d+'most');
  }
  return s;
 }
@@ -24,6 +28,7 @@ const aliases=[
  [/\b(?:hidden packages?|collectible packages?)\b/,'package'],
  [/\b(?:collectible cards?|trading cards?)\b/,'card'],
  [/\b(?:drone time trials?|drone races?)\b/,'drone'],
+ [/\b(?:bus stops?|bus stations?|bus shelters?)\b/,'bus-stops'],
  [/\b(?:train|rail|railway) stations?\b/,'train-stations'],
  [/\b(?:gyms?|fitness centres?)\b/,'gyms'],
  [/\b(?:alligators?|gators?)\b/,'alligators'],
@@ -113,6 +118,22 @@ function knownAnchor(name,places,labels){
  if(exact.length>1)return {choices:exact.slice(0,6)};
  return {choices:[]};
 }
+export function parseManualPosition(input,places,labels){
+ const s=normalizeVoice(input),m=s.match(/^(?:set|place|position|put) (?:my (?:character|player|position|location|game pin)|me|jason|lucia|player|character|myself)(?: (?:at|near|by|in|on|to))+(.*)$/);
+ if(!m)return null;
+ const name=m[1].replace(/^(?:the|at|near|by)\s+/,'').trim();
+ if(!name)return {kind:'ambiguous',ids:[],message:'Name a mapped landmark for your manual game position.'};
+ const pegassi=/\b(?:pegassi|pegasi|pagassi|pagasi)\b/.test(name)&&/\b(?:towers?|residences?)\b/.test(name);
+ let result;
+ if(pegassi){
+   const card=/\bnorth\b/.test(name)?'north':/\bsouth\b/.test(name)?'south':null;
+   const candidates=places.filter(p=>/^pegassi residences (north|south) tower$/i.test(p.name)&&(!card||norm(p.name).includes(card)));
+   result=candidates.length===1?{place:candidates[0]}:{choices:candidates};
+ }else result=knownAnchor(name,places,labels);
+ if(result.place)return {kind:'position',ids:[result.place.id],description:'Manual game position'};
+ if(result.choices?.length)return {kind:'position-choice',ids:result.choices.map(p=>p.id),message:'Choose the exact landmark to set your manual game position. No position changed yet.'};
+ return {kind:'ambiguous',ids:[],message:'No exact mapped landmark in this view. Try its full name or use Set position.'};
+}
 function resolveRelative(s,context){
  const {places,layers,labels,state,lastSelected,mapCentre}=context;
  const m=s.match(/^(.+?)\s+(?:(north|south|east|west)(?:ern)? of|next to|across (?:the )?(?:road|street) from|beside|(?:nearest|closest) to|near|close to|to|from)\s+(.+)$/);
@@ -131,7 +152,7 @@ function resolveRelative(s,context){
  const pool=places.filter(p=>matchesLayer(p,layer)&&p.id!==origin.id&&(!dir||dir[1]*(p[dir[0]]-origin[dir[0]])>0)&&(!/\b(?:unvisited|not found|remaining)\b/.test(target)||!done.has(p.id))).sort((a,b)=>distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id));
  if(!pool.length)return {kind:'ambiguous',ids:[],message:'No mapped matches in that direction.'};
  const originName=relativeSelf?(state.current?'your manual game pin':'map centre (not PS5 position)'):origin.name;
- return {kind:'focus',ids:[pool[0].id],layers:[layer],description:'Nearest '+(layer==='help:gas-stations'?'petrol station':'location')+(direction?' '+direction+' of ':' to ')+originName,anchorId:origin.id||null};
+ return {kind:'focus',ids:[pool[0].id],layers:[layer],description:'Nearest '+(layer==='help:gas-stations'?'petrol station':layer==='bus-stops'?'bus stop':'location')+(direction?' '+direction+' of ':' to ')+originName,anchorId:origin.id||null};
 }
 export function nearbyDiscoveries(origin,places,completed=[],radius=250){
  if(!origin)return [];
@@ -173,6 +194,7 @@ function broadDirectionalClue(s,{places,layers,labels}){
 export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers,lastSelected=null,mapCentre=null}){
  const s=normalizeVoice(input);
  if(!s)return {kind:'unknown'};
+ const manual=parseManualPosition(input,places,labels);if(manual)return manual;
  if(/^(?:how (?:do|can|should) (?:i|we)|how to|give me a guide|explain the challenge)\b/.test(s))return {kind:'guide'};
  if(/\b(?:hide|turn off|disable|clear)\s+(?:all\s+)?(?:map\s+)?(?:markers?|pins?|layers?|icons?|flags?)\b/.test(s)||/^(?:hide|clear) all$/.test(s))return {kind:'layers',ids:[],global:true};
  if(/\b(?:show|turn on|enable)\s+all\s+(?:map\s+)?(?:markers?|pins?|layers?|icons?|flags?)\b/.test(s)||/^show all$/.test(s))return {kind:'layers',ids:layers.map(l=>l.id),global:true};
@@ -237,7 +259,7 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id))&&(!/\banother\b/.test(s)||p.id!==lastSelected)&&(!relative||relative[3]*(p[relative[2]]-origin[relative[2]])<0));
    pool.sort((a,b)=>origin?distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
    if(!pool.length)return {kind:'ambiguous',ids:[],message:unvisited?'No unvisited locations remain in that selection.':'No mapped locations found.'};
-   const name=layer==='help:gas-stations'?'petrol station':'location';
+   const name=layer==='help:gas-stations'?'petrol station':layer==='bus-stops'?'bus stop':'location';
    const description=relative?('Nearest '+name+' '+relative[0]+' of '+(state.current?'your manual game pin':'map centre (not PS5 position)')):nearest?(state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
    return {kind:'focus',ids:[pool[0].id],layers:ids,description};
  }

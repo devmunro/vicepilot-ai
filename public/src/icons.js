@@ -1,4 +1,4 @@
-import {SPRITE_URL,SPRITE,referenceSprite,placeSprite,fallbackPath,spriteHtml} from './pins.js?v=5.2.4';
+import {SPRITE_URL,SPRITE,referenceSprite,placeSprite,fallbackPath,spriteHtml} from './pins.js?v=5.2.6';
 /* Original compact line icons. Single path registry shared by DOM and Canvas. */
 const PATHS = {
  flag:'M4 20V4 M4 5h12l-3 4 3 4H4 M2 20h7',
@@ -58,3 +58,19 @@ export function drawIcon(c,p,x,y,size){
  const key=iconForPlace(p);let path=ICON_CACHE.get(key);if(!path){path=new Path2D(fallbackPath(key));ICON_CACHE.set(key,path)}
  c.save();c.translate(x-size/2,y-size/2);c.scale(size/24,size/24);c.strokeStyle='#10222e';c.lineWidth=2.1;c.lineCap='round';c.lineJoin='round';c.stroke(path);c.restore();
 }
+
+/** The same licence-backed icon used on the map identifies each guide and challenge. */
+const challengeIcons={Combat:'weapon',Criminal:'gang',Exploration:'building',Fitness:'gyms',Shopping:'shop',Sports:'hoop',Survival:'hunting',Vehicle:'vehicle','100% checklist':'treasure'};
+export const challengeIcon=g=>g?.mapLayers?.find(id=>referenceSprite(id))||challengeIcons[g?.category]||'building';
+export const categoryIcon=name=>challengeIcons[name]||'building';
+const UI_PATHS={
+ map:'M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2z M9 3v15 M15 6v15',
+ progress:'M9 6h12 M9 12h12 M9 18h12 M3 6l1 1 2-2 M3 12l1 1 2-2 M3 18l1 1 2-2',
+ route:'M6 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M18 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M6 8v3q0 3 3 3h6q3 0 3 2',
+ captures:'M3 6h4l2-3h6l2 3h4v15H3z M12 10a4 4 0 1 0 0 8a4 4 0 1 0 0-8',
+ eye:'M2 12S6 5 12 5s10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+ 'eye-off':'M3 3l18 18 M10 5q7-2 12 7-1 2-3 4 M14 19q-7 2-12-7 1-2 4-5 M9 9a4 4 0 0 0 6 6',
+ 'show-all':'M3 4h6v6H3z M15 4h6v6h-6z M3 14h6v6H3z M15 14h6v6h-6z',
+ 'hide-all':'M3 4h6v6H3z M15 4h6v6h-6z M3 14h6v6H3z M15 14h6v6h-6z M3 3l18 18'
+};
+export const uiIcon=id=>'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="'+(UI_PATHS[id]||UI_PATHS.map)+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';

@@ -1,3 +1,4 @@
+import {parseAreaZoom} from '../public/src/areas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,4 +32,16 @@ test('county voice focuses specific named county, scoped collectibles and clear'
  assert.equal(parse('clear county focus').clear,true);
  assert.equal(parse('find all collections in this county').message,'Choose a county first.');
  assert.equal(parse('show Kelly County and Lummox County').message,'Choose one county at a time.');
+});
+
+test('named area zoom uses authentic licensed source extents, not guessed centre coordinates',()=>{
+ const {areas,attribution}=JSON.parse(fs.readFileSync(new URL('../public/data/areas.json',import.meta.url)));
+ assert.equal(areas.length,111);assert.match(attribution,/CC BY 4.0/);
+ const vice=parseAreaZoom('zoom into Vice City',areas).area;
+ assert.deepEqual(vice.bounds,[-3117.41,-2976.25,1753.52,2439.95]);assert.deepEqual(vice.counties,['Vice-Dale County']);
+ const port=parseAreaZoom('zoom in to Port Gellhorn',areas).area;
+ assert.deepEqual(port.bounds,[-7312.03,2680.51,-5658.17,5057.66]);assert.deepEqual(port.counties,['Kelly County']);
+ assert.equal(parseAreaZoom('zoom into nonexistent place',areas).message.includes('could not find'),true);
+ assert.equal(parseAreaZoom('go to the Southface petrol station',areas),null);
+ assert.equal(parseAreaZoom('zoom out',areas).delta,-.5);
 });

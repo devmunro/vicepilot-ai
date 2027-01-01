@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {iconPath,iconSvg} from '../public/src/icons.js';
+import {iconPath,iconSvg,challengeIcon,uiIcon} from '../public/src/icons.js';
 import {referenceSprite,placeSprite,SPRITE} from '../public/src/pins.js';
 import {photoUrl} from '../public/src/photos.js';
 const photos=JSON.parse(readFileSync(new URL('../public/data/photo-references.json',import.meta.url),'utf8')).images;
@@ -35,4 +35,11 @@ test('licensed source atlas covers 76 distinct sprites and representative source
  const bytes=readFileSync(new URL('../public/assets/pins/sprite.webp',import.meta.url));
  assert.equal(bytes.toString('ascii',0,4),'RIFF');assert.equal(bytes.toString('ascii',8,12),'WEBP');
  assert.ok(bytes.length<300000);
+});
+
+test('basketball challenge and guide icon use the same actual licensed hoop sprite',()=>{
+ assert.equal(challengeIcon({category:'Sports',mapLayers:['hoop']}),'hoop');
+ assert.match(iconSvg(challengeIcon({category:'Sports',mapLayers:['hoop']})),/data-pin="basketball"/);
+ assert.notEqual(uiIcon('eye'),uiIcon('eye-off'));
+ assert.notEqual(uiIcon('show-all'),uiIcon('hide-all'));
 });

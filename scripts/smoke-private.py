@@ -34,11 +34,11 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
    with sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
     ctx=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,ignore_https_errors=True)
-    page=ctx.new_page();page.goto(origin+'/api/unlock')
+    page=ctx.new_page();page.add_init_script('window.SpeechRecognition=undefined;window.webkitSpeechRecognition=undefined');page.goto(origin+'/api/unlock')
     expect(page.get_by_role('heading',name='VicePilot private AI')).to_be_visible()
     page.get_by_label('Access token').fill(token)
     page.get_by_role('button',name='Unlock AI').click()
-    expect(page.locator('#voice-query')).to_be_visible()
+    expect(page.locator('#mobile-voice-open')).to_be_visible()
     expect(page.locator('#place-count')).to_have_text('13,572',timeout=30000)
     status=page.evaluate("async()=>await (await fetch('/api/status')).json()");assert status['gemini'] is True,status
     session=[c for c in ctx.cookies() if c['name']=='__Host-vp-access'][0]
@@ -47,6 +47,7 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
     result=page.evaluate("""async()=>await (await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'fictional game place',consent:true,candidates:[{id:'L538',name:'Game landmark',tags:[]}],layers:[]})})).json()""")
     assert result=={'action':'focus','id':'L538'},result
     page.on('dialog',lambda dialog:dialog.accept())
+    page.locator('#mobile-voice-open').click()
     page.locator('#voice-query').fill('show the Norfirst gas station')
     with page.expect_response(lambda r:r.url.endswith('/api/voice') and r.request.method=='POST') as event:
       page.locator('#voice-form button[type=submit]').click()
@@ -56,7 +57,7 @@ https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSy
     page.reload();expect(page.locator('#place-count')).to_have_text('13,572')
     assert page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
     page.goto(origin+'/api/unlock');page.get_by_role('button',name='Lock AI').click()
-    expect(page.locator('#voice-query')).to_be_visible()
+    expect(page.locator('#mobile-voice-open')).to_be_visible()
     assert not page.evaluate("async()=> (await (await fetch('/api/status')).json()).gemini")
     b.close()
     print('Private HTTPS mobile unlock, redirect, HttpOnly session persistence, mocked /api/voice and lock passed.')

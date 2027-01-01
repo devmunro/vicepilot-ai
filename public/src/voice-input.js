@@ -35,4 +35,5 @@ export function installVoiceInput({button,input,status,form}){
  function cancelListening(){if(!active)return;const rec=active;reset();try{rec.abort()}catch{try{rec.stop()}catch{}}}
  input.addEventListener('input',()=>{if(active){cancelListening();inform('Edit your text, then Send.');}});
  form.addEventListener('submit',cancelListening,true);
+ return ()=>{cancelListening();inform('Edit your text, then Send.');};
 }

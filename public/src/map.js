@@ -1,22 +1,24 @@
-import {countyWorldRings,countyContains,countyLabelPoint} from './counties.js?v=5.2.5';
+import {countyWorldRings,countyContains,countyLabelPoint} from './counties.js?v=5.2.6';
 import {gameToWorld,worldToGame,COLORS} from './domain.js';
-import {pinStyle} from './layers.js?v=5.2.5';
-import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.5';
+import {pinStyle} from './layers.js?v=5.2.6';
+import {drawIcon,drawReferencePin,onIconAtlasReady} from './icons.js?v=5.2.6';
 /** Canvas rendering avoids thousands of DOM markers; only visible native tiles requested. */
 export class PilotMap{
   constructor(canvas,tiles,{onPick,onPosition}){
     this.canvas=canvas;onIconAtlasReady(()=>this.schedule());this.ctx=canvas.getContext('2d');this.tiles=new Set(tiles.map(t=>t.join(':')));this.onPick=onPick;this.onPosition=onPosition;
-    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.markerBuckets=new Map();this.markerById=new Map();this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.county=null;this.countyLabels=[];this.cameraAnimation=0;this.countyPath=null;this.countyOutline=null;this.frame=0;this.pointers=new Map();this.hit=[];
+    this.center={x:404,y:497};this.zoom=.15;this.initialFit=true;this.width=0;this.height=0;this.cache=new Map();this.markers=[];this.markerBuckets=new Map();this.markerById=new Map();this.route=[];this.done=new Set();this.current=null;this.selected=null;this.positionMode=false;this.positionDrag=null;this.positionPreview=null;this.county=null;this.countyLabels=[];this.cameraAnimation=0;this.countyPath=null;this.countyOutline=null;this.frame=0;this.pointers=new Map();this.hit=[];
     new ResizeObserver(()=>this.resize()).observe(canvas);
     canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoomBy(e.deltaY<0?.5:-.5,e.offsetX,e.offsetY)},{passive:false});
-    canvas.addEventListener('pointerdown',e=>{this.cancelCamera();canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY,startX:e.offsetX,startY:e.offsetY});if(this.pointers.size===2){this.pinch=this.span();this.dragged=true;}else this.dragged=false;});
+    canvas.addEventListener('pointerdown',e=>{this.cancelCamera();canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY,startX:e.offsetX,startY:e.offsetY});if(this.pointers.size===2){this.positionDrag=null;this.positionPreview=null;this.pinch=this.span();this.dragged=true;this.schedule();}
+      else {this.dragged=false;if(this.current&&!this.positionMode){const pin=this.worldToScreen(gameToWorld(this.current));if(Math.hypot(pin.x-e.offsetX,pin.y-e.offsetY)<=16)this.positionDrag=e.pointerId;}}});
     canvas.addEventListener('pointermove',e=>{
       const before=this.pointers.get(e.pointerId);if(!before)return;
       const x=e.offsetX,y=e.offsetY,dx=x-before.x,dy=y-before.y;this.pointers.set(e.pointerId,{...before,x,y});
+      if(this.positionDrag===e.pointerId&&this.pointers.size===1){if(Math.hypot(x-before.startX,y-before.startY)>5)this.dragged=true;const p=worldToGame(this.screenToWorld(x,y));if(this.dragged&&(!this.county||countyContains(this.county,p.x,p.y)))this.positionPreview=p;this.schedule();return;}
       if(this.pointers.size===2){const span=this.span();if(this.pinch>0&&span>0){const a=[...this.pointers.values()];this.zoomBy(Math.log2(span/this.pinch),(a[0].x+a[1].x)/2,(a[0].y+a[1].y)/2);}this.pinch=span;this.dragged=true;}
       else{if(Math.hypot(x-before.startX,y-before.startY)>5)this.dragged=true;if(this.dragged){this.center.x-=dx/this.scale;this.center.y-=dy/this.scale;this.clamp();this.schedule();}}
     });
-    const end=(e)=>{if(!this.pointers.has(e.pointerId))return;this.pointers.delete(e.pointerId);if(!this.dragged&&!this.pointers.size&&e.type==='pointerup'){if(this.positionMode){const point=worldToGame(this.screenToWorld(e.offsetX,e.offsetY));if(!this.county||countyContains(this.county,point.x,point.y))this.onPosition(point);}else{const hits=this.hit.filter(h=>Math.hypot(h.s.x-e.offsetX,h.s.y-e.offsetY)<16);if(hits.length){const hit=hits.sort((a,b)=>Math.hypot(a.s.x-e.offsetX,a.s.y-e.offsetY)-Math.hypot(b.s.x-e.offsetX,b.s.y-e.offsetY))[0];if(hit.count>1&&this.zoom<5)this.zoomBy(Math.min(1.5,5-this.zoom),hit.s.x,hit.s.y);else this.onPick(hit.p.id);}}}this.pinch=0;};
+    const end=(e)=>{if(!this.pointers.has(e.pointerId))return;this.pointers.delete(e.pointerId);if(this.positionDrag===e.pointerId){const p=this.positionPreview;this.positionDrag=null;this.positionPreview=null;if(e.type==='pointerup'&&this.dragged&&p)this.onPosition(p);this.schedule();return;}if(!this.dragged&&!this.pointers.size&&e.type==='pointerup'){if(this.positionMode){const point=worldToGame(this.screenToWorld(e.offsetX,e.offsetY));if(!this.county||countyContains(this.county,point.x,point.y))this.onPosition(point);}else{const hits=this.hit.filter(h=>Math.hypot(h.s.x-e.offsetX,h.s.y-e.offsetY)<16);if(hits.length){const hit=hits.sort((a,b)=>Math.hypot(a.s.x-e.offsetX,a.s.y-e.offsetY)-Math.hypot(b.s.x-e.offsetX,b.s.y-e.offsetY))[0];if(hit.count>1&&this.zoom<5)this.zoomBy(Math.min(1.5,5-this.zoom),hit.s.x,hit.s.y);else this.onPick(hit.p.id);}}}this.pinch=0;};
     canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
     canvas.addEventListener('keydown',e=>{const d=80/this.scale;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','+','-','=','Home'].includes(e.key)){e.preventDefault();this.cancelCamera();}switch(e.key){case'ArrowUp':this.center.y-=d;break;case'ArrowDown':this.center.y+=d;break;case'ArrowLeft':this.center.x-=d;break;case'ArrowRight':this.center.x+=d;break;case'+':case'=':this.zoomBy(.5);return;case'-':this.zoomBy(-.5);return;case'Home':this.reset();return;}this.clamp();this.schedule();});
   }
@@ -44,6 +46,12 @@ export class PilotMap{
   zoomBy(d,x=this.width/2,y=this.height/2){this.cancelCamera();const anchor=this.screenToWorld(x,y);this.zoom=Math.max(-1,Math.min(5,this.zoom+d));const next=this.screenToWorld(x,y);this.center.x+=anchor.x-next.x;this.center.y+=anchor.y-next.y;this.clamp();this.schedule();}
   fitWorld(){if(this.countyBounds){const [a,b,c,d]=this.countyBounds;this.center={x:(a+c)/2,y:(b+d)/2};this.zoom=Math.max(-1,Math.min(4,Math.log2(Math.min(this.width*.76/Math.max(1,c-a),this.height*.72/Math.max(1,d-b)))));return;}this.center={x:404,y:497};this.zoom=Math.max(-1,Math.min(1,Math.log2(Math.min(this.width/530,this.height/650))));} reset(){const old=this.camera();this.fitWorld();const target=this.camera();this.center=old.center;this.zoom=old.zoom;this.animateCamera(target.center,target.zoom)}
   focus(p,{upper=false,overview=false}={}){const center=gameToWorld(p),zoom=overview?Math.max(1,Math.min(this.zoom,1.6)):Math.max(this.zoom,3);if(upper)center.y+=this.height*.23/(2**zoom);this.animateCamera(center,zoom)}
+  fitAreaBounds(bounds){
+    if(!bounds?.length)return;
+    const [minX,minY,maxX,maxY]=bounds,a=gameToWorld({x:minX,y:maxY}),b=gameToWorld({x:maxX,y:minY});
+    const center={x:(a.x+b.x)/2,y:(a.y+b.y)/2},zoom=Math.max(-1,Math.min(4,Math.log2(Math.min(this.width*.76/Math.max(1,b.x-a.x),this.height*.72/Math.max(1,b.y-a.y)))));
+    this.animateCamera(center,zoom);
+  }
   fitPoints(points){
     if(!points?.length)return;
     if(points.length===1){this.focus(points[0],{upper:window.innerWidth<=760,overview:true});return;}
@@ -87,6 +95,7 @@ export class PilotMap{
  }c.beginPath();c.arc(s.x,s.y,r,0,Math.PI*2);c.fillStyle=mixed?'#f0e5c9':done?'#304b4b':p.colour||style.colour;c.fill();c.lineWidth=selected?3:2;c.strokeStyle=selected?'#fff':'#12222e';c.stroke();{c.fillStyle=done?'#b8f3df':'#10232d';c.font='bold '+(count>1?10:13)+'px system-ui';c.textAlign='center';c.textBaseline='middle';if(done||count>1)c.fillText(done?'✓':count>99?'99+':String(count),s.x,s.y);else drawIcon(c,p,s.x,s.y,r*1.5);}this.hit.push({p,s,count});};
     for(const {p,s,count,mixed}of grid.values())drawPin(p,s,count,false,mixed);
     for(const id of force){const entry=this.markerById.get(id);if(entry)drawPin(entry.p,this.worldToScreen(entry.w),1,true);}
-    if(this.current&&(!this.county||countyContains(this.county,this.current.x,this.current.y))){const s=this.worldToScreen(gameToWorld(this.current));c.beginPath();c.arc(s.x,s.y,12,0,Math.PI*2);c.fillStyle='#4ee4d8';c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(s.x,s.y,4,0,Math.PI*2);c.fillStyle='#10222d';c.fill();}
+    const player=this.positionPreview||this.current;
+    if(player&&(!this.county||countyContains(this.county,player.x,player.y))){const s=this.worldToScreen(gameToWorld(player));c.beginPath();c.arc(s.x,s.y,13,0,Math.PI*2);c.fillStyle='#4ee4d8';c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();c.fillStyle='#10222d';c.beginPath();c.arc(s.x,s.y-5,3,0,Math.PI*2);c.fill();c.strokeStyle='#10222d';c.lineWidth=2;c.lineCap='round';c.beginPath();c.moveTo(s.x,s.y-1);c.lineTo(s.x,s.y+5);c.moveTo(s.x-4,s.y+1);c.lineTo(s.x+4,s.y+1);c.moveTo(s.x,s.y+5);c.lineTo(s.x-3,s.y+9);c.moveTo(s.x,s.y+5);c.lineTo(s.x+3,s.y+9);c.stroke();}
   }
 }

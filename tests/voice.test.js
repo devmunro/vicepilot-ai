@@ -171,3 +171,26 @@ test('global icon reset synonyms are explicit and western descriptive clues use 
  assert.ok(r.ids.every(id=>{const p=a.find(p=>p.id===id);return p.x<0&&/platform/i.test(p.name);}));
  assert.equal(parseVoiceCommand('show the qzxnosuchobject on left hand side of the map',c).ids.length,0);
 });
+
+test('Southface ASR, repeated direction and most south all select the actual southernmost mapped petrol station',()=>{
+ const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places.filter(p=>p.sourceCategory==='gas-stations');
+ const c={places:actual,layers:[{id:'help:gas-stations',name:'Gas stations'},{id:'hoop',name:'Basketball hoops'}],labels:buildVoiceLabels(actual),state:{completed:[],current:null},activeLayers:new Set()};
+ for(const q of ['go to the Southface petrol station','go to the southmost south petrol station','most south petrol station','south face garage']){
+   const r=parseVoiceCommand(q,c);assert.equal(r.kind,'focus',q);assert.deepEqual(r.ids,['O-gas-station-024'],q);assert.match(r.description,/Southernmost/);
+ }
+ assert.equal(actual.find(p=>p.id==='O-gas-station-024').y,Math.min(...actual.map(p=>p.y)));
+ assert.deepEqual(parseVoiceCommand('Show me all basketball',c).ids,['hoop']);
+});
+
+test('manual Pegassi tower recognition requires an explicit choice and nearest reusable bus stop uses that exact manual pin',()=>{
+ const a=JSON.parse(fs.readFileSync(new URL('../public/data/activities.json',import.meta.url))).places;
+ const ls=[{id:'bus-stops',name:'Bus stops'}];
+ const c={places:a,layers:ls,labels:buildVoiceLabels(a),state:{completed:[],current:null},activeLayers:new Set()};
+ for(const q of ['set my character near Pegassi Tower','set me at Pagasi Tower','set Jason at near Pegassi Tower']){
+   const r=parseVoiceCommand(q,c);assert.equal(r.kind,'position-choice',q);assert.deepEqual(r.ids,['O-landmark-014','O-landmark-015']);
+ }
+ const r=parseVoiceCommand('set Lucia at Pegassi Residences North Tower',c);assert.equal(r.kind,'position');assert.deepEqual(r.ids,['O-landmark-014']);
+ const pin=a.find(p=>p.id===r.ids[0]);
+ const next=parseVoiceCommand("what’s the closest bus stop",{...c,state:{completed:['O-bus-stop-213'],current:pin}});assert.deepEqual(next.ids,['O-bus-stop-213']);assert.match(next.description,/Nearest bus stop to your manual game pin/);assert.equal(a.find(p=>p.id===next.ids[0]).name,'Basin Dr');
+ assert.equal(parseVoiceCommand('set me at an unknown place',c).kind,'ambiguous');
+});
