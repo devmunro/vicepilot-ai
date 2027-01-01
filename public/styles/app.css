@@ -46,3 +46,26 @@ html,body{height:100%;overflow:hidden}
 .only{border:1px solid #3a4a57;background:#24323d;color:#d4e0e6;min-height:40px;border-radius:7px;padding:0 9px;font-size:11px}
 .toast{bottom:calc(var(--nav) + 17px)}
 @media(max-width:760px){:root{--top:52px;--nav:60px}.topbar{padding:0 10px}.head-actions{gap:5px}.brand{font-size:17px}.map-actions{left:8px;right:8px;top:10px}.map-title{display:none}.map-actions .button{min-height:44px}.actions-right .button span{display:none}.filters{top:64px;left:8px;right:54px}.map-zoom{top:113px;right:8px}.map-zoom button{width:40px;height:40px}.map-badge{bottom:44px;left:8px;font-size:8px;padding:6px 8px}.map-footer{left:8px;bottom:22px}.attribution{font-size:8px}.layer-drawer,.right{top:auto;bottom:9px;left:8px;right:8px;width:auto;max-height:70%;padding:14px;border-radius:16px}.layer-drawer{top:106px;max-height:none}.right{max-height:77%}.mobile-nav{padding:4px 5px calc(4px + env(safe-area-inset-bottom))}.mobile-nav .nav-button{gap:2px;flex-direction:column;font-size:10px;padding:5px 2px}.mobile-nav .nav-ico{font-size:18px}.map-stage{height:100%!important}}
+
+/* Accessible icon and compact details refinement. */
+:root{--text:#f1f8fb;--muted:#bcced7;--focus:#fff3a5}
+button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.layer-toggle{min-height:48px;gap:9px;font-size:13px;color:#e2edf2;padding:8px}
+.layer-dot{width:26px;height:26px;color:var(--layer);border:0;background:#10212d;border-radius:7px;display:grid;place-items:center}
+.layer-dot svg{width:21px;height:21px}.layer-toggle[aria-pressed=true] .layer-dot{color:#10212d;background:var(--layer)}
+.layer-toggle[aria-pressed=true]{border:2px solid #8ce6cb;padding:7px}
+.only,.icon-button,.map-zoom button,.head-actions .ghost,.actions-right .button{min-width:44px;min-height:44px}
+.quick-icon{color:var(--layer);width:21px;height:21px;display:grid;place-items:center}.quick-icon svg{width:19px;height:19px}.chip{font-size:12px;min-height:44px;padding:9px 13px;gap:6px}.chip.active .quick-icon{color:#12382d}
+.filters{height:48px}.map-zoom button{font-size:25px}.pin-icon svg{width:22px;height:22px}
+.layer-group summary{min-height:44px;display:flex;align-items:center;gap:8px;letter-spacing:.45px;font-size:14px}.layer-group summary:before{content:'▸';font-size:14px}.layer-group[open] summary:before{content:'▾'}
+.drawer-results{border:1px solid #526673;background:#172834;padding:10px;margin:12px 0;border-radius:10px;display:flex;flex-direction:column;gap:6px}.drawer-results .row b{font-size:13px}
+.place-open{min-height:44px;font-size:14px}.check-btn{width:44px;height:44px}.result{grid-template-columns:32px minmax(0,1fr) 44px}
+.location-card{gap:11px}.location-title{display:flex;align-items:center;gap:10px}.location-title h3{margin:0;font-size:21px;line-height:1.2;letter-spacing:-.5px;overflow-wrap:anywhere}.location-title .eyebrow{font-size:10px;margin:0 0 4px;letter-spacing:.6px;color:#bcd3dc}.location-symbol{width:44px;height:44px;display:grid;place-items:center;flex:none;border:1px solid var(--pin);color:var(--pin);background:#20313d;border-radius:12px}.location-symbol svg{width:27px;height:27px}
+.place-photo{display:flex;flex-direction:column;gap:5px;margin:0;border-radius:10px;overflow:hidden;background:#192631}.place-photo img{display:block;width:100%;height:150px;object-fit:cover;background:#223442}.place-photo figcaption{padding:4px 8px 6px;font-size:10px;color:#bacbd2}.place-photo.image-unavailable figcaption:before{content:'Photo unavailable. ';color:#c9d6dc}
+.no-photo{display:flex;align-items:center;justify-content:center;gap:8px;color:#bbcdd5;background:#24323d;border:1px dashed #5c7180;border-radius:8px;min-height:60px;font-size:12px}.no-photo svg{width:24px;height:24px}
+.location-actions{display:grid;grid-template-columns:1.2fr 1fr;gap:7px}.location-actions button{min-height:44px;font-size:12px}.location-actions button:last-child{grid-column:1/-1}.linked-challenges{display:flex;gap:6px;flex-wrap:wrap}.linked-challenges button{min-height:44px;flex:1;text-align:left;padding:8px 10px}
+.right[data-mode=location] #results,.right[data-mode=location] .field,.right[data-mode=location] #result-count,.right[data-mode=location] #panel>.row{display:none}
+.map-badge{font-size:10px;bottom:42px}.map-footer #position-text{font-size:11px}.map-footer{bottom:23px}.attribution{font-size:10px}
+@media(max-width:760px){.map-actions{top:9px}.map-zoom{top:119px}.map-zoom button{width:44px}.filters{right:8px;top:64px}.right[data-mode=location]{max-height:58%;bottom:10px}.right[data-mode=location] .tool-head{margin-bottom:8px}.right[data-mode=location] #tool-kicker{display:none}.right[data-mode=location] .tool-head h2{font-size:16px;margin:0}.location-title h3{font-size:18px}.place-photo img{height:135px}.map-badge{bottom:46px;font-size:10px}.map-footer #position-text{font-size:10px}.attribution{font-size:8px}.chip{font-size:12px}}
+
+.linked-challenges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.linked-challenges button{font-size:12px;text-align:center;overflow-wrap:normal;line-height:1.25;min-height:44px}.location-card .source-link{font-size:12px}.right .small-text{font-size:12px}
