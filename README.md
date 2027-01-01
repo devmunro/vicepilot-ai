@@ -95,3 +95,5 @@ The bundled map and landmarks are **GTA VI Map Tiles and GTA VI Landmarks Data b
 ### Map-first update
 
 Full-viewport map, collapsible multi-select layer controls, layer found counts, show-only filters, and activity icons. 3,164 original landmark reports plus 10,235 additional Open GTA 6 Map community reports (not guaranteed unique official objectives). Golf Pro isolates King Gator and Frontier; Mini Golf shows all three courses. WAiNK, bags/stashes, hunting, cards, drone trials and other layers are available. Data is attributed and adapted from [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) under CC BY 4.0. See [sources](docs/SOURCES.md) for limitations and conversion. No additional tile archive, paid build or automatic model requests.
+
+The tracker now indexes all 80 in-game challenges in eight groups, and a separate mapped 100% checklist. Natural-language commands such as Show me all bags, Show WAiNK locations, or Show all mini golf switch the actual map layers. Photo references load only for the selected pin; image files are not stored in this repository.
