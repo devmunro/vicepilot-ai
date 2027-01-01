@@ -13,7 +13,7 @@ import https from 'node:https';import fs from 'node:fs';import path from 'node:p
 import {createPrivateHandlers} from './vercel-private.mjs';
 const root=path.resolve('public'),origin=process.env.VP_PUBLIC_ORIGIN;
 const runtime=createPrivateHandlers(process.env,async(_url,options)=>{const request=JSON.parse(options.body);const input=JSON.parse(request.contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({action:'focus',id:input.candidates[0].id})}]}}]})};});
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.json':'application/json','.svg':'image/svg+xml'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.webp':'image/webp','.json':'application/json','.svg':'image/svg+xml'};
 https.createServer({key:fs.readFileSync(process.env.TEST_KEY),cert:fs.readFileSync(process.env.TEST_CERT)},async(req,res)=>{
  const u=new URL(req.url,origin);
  try{

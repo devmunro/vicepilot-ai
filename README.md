@@ -117,3 +117,11 @@ See [VERCEL.md](VERCEL.md) for a production-only private Vercel Gemini backend. 
 ### Voice roadmap
 
 The current browser supports editable live speech transcripts, explicit send, common speech variations, category aliases, directional extrema, manual-position distance, contextual “another one”, completion correction and undo, source links and guide search. An unmatched request stays explicit; a named navigation request may use Gemini only after private setup and consent. Further priorities: validate live Gemini against real spoken mobile queries; add a larger misrecognition regression corpus and synonyms; improve contextual follow-up and disambiguation; verify map framing on real devices; and expand concise verified guides, video links, and accessible icon categories without inventing locations or achievement requirements.
+
+### Reference-map icon atlas
+
+VicePilot uses the actual community-drawn [Open GTA 6 Map pin sprite](https://gta6.fbritoferreira.com/mobile/sprite@2x.png), not Rockstar's proprietary icons. The original atlas is CC BY 4.0 and is stored as a visually identical lossless WebP to save transfer/storage. Same pin glyphs are used in rail and map canvas; broad unknown categories fall back to the project's documented open-source Lucide icons. See [atlas attribution](public/assets/pins/LICENSE.txt) and [Lucide license](public/assets/pins/LUCIDE-LICENSE.txt).
+
+### Map roadmap
+
+Follow-on work: enrich the verified spoiler-safe 100% checklist; add licensed/source-linked location photos; district/county filtering; smarter routes through unfinished objectives; verified spawn chapter/time context where known; preserve stable location IDs; improve backup/import resilience; keep canvas and clustering fast on older phones; prepare a versioned catalogue for future Online coverage. Do not assume unverified game requirements or spawn conditions.

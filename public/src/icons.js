@@ -1,3 +1,4 @@
+import {SPRITE_URL,SPRITE,referenceSprite,placeSprite,fallbackPath,spriteHtml} from './pins.js?v=5.2.4';
 /* Original compact line icons. Single path registry shared by DOM and Canvas. */
 const PATHS = {
  flag:'M4 20V4 M4 5h12l-3 4 3 4H4 M2 20h7',
@@ -45,9 +46,15 @@ const KEYS={minigolf:'flag','golf-pro':'trophy',waink:'scan',bags:'bag',package:
 const HELP_KEYS={'help:gas-stations':'station','help:ev-chargers':'bolt','help:contacts':'stranger','help:contact-cars':'car','help:standout-vehicles':'car','help:illegal-operations':'target','help:criminal-compounds':'target','help:meditations':'sun','help:kenton-relics':'chest','help:kenton-treasures':'water','help:rare-animals':'paw','help:arcade':'game','help:shooting-ranges':'target','help:banks':'money','help:underwater':'water','help:safes':'lock','help:race-challenges':'flag','help:races':'flag','help:fishing':'fish','help:basketball':'ball','help:stunt-jumps':'ramp','help:hidden-packages':'bag'};
 export const iconPath=id=>PATHS[HELP_KEYS[id]||KEYS[id]||(id.startsWith('card-set:')?'cards':id.startsWith('waink-type:')?'scan':({pool:'ball','parking-garages':'car','vehicle-garages':'car',gyms:'trophy','train-stations':'train','mod-shops':'car',paynspray:'car',hair:'store',clothes:'shirt',ammu:'target',helipads:'plane',grocery:'store',alligators:'paw',legendary:'paw','black-hole':'water',oceanarium:'water',rally:'flag'})[id])||'pin'];
 export const iconForPlace=p=>p.sourceCategory&&HELP_KEYS['help:'+p.sourceCategory]?'help:'+p.sourceCategory:p.layer||'base:'+p.category;
-export const iconSvg=id=>'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="'+iconPath(id)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+export const iconSvg=id=>spriteHtml(id)||'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="'+fallbackPath(id)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_CACHE=new Map();
+const atlas=typeof Image==='undefined'?null:new Image();if(atlas)atlas.src=SPRITE_URL;
+export function onIconAtlasReady(fn){if(atlas&&!atlas.complete)atlas.addEventListener('load',fn,{once:true});}
+export function drawReferencePin(c,p,x,y,width=28){
+ const key=placeSprite(p),region=key&&SPRITE[key];if(!region||!atlas?.complete||!atlas.naturalWidth)return false;
+ const h=width*region.height/region.width;c.drawImage(atlas,region.x,region.y,region.width,region.height,x-width/2,y-h,width,h);return true;
+}
 export function drawIcon(c,p,x,y,size){
- const key=iconForPlace(p);let path=ICON_CACHE.get(key);if(!path){path=new Path2D(iconPath(key));ICON_CACHE.set(key,path)}
+ const key=iconForPlace(p);let path=ICON_CACHE.get(key);if(!path){path=new Path2D(fallbackPath(key));ICON_CACHE.set(key,path)}
  c.save();c.translate(x-size/2,y-size/2);c.scale(size/24,size/24);c.strokeStyle='#10222e';c.lineWidth=2.1;c.lineCap='round';c.lineJoin='round';c.stroke(path);c.restore();
 }

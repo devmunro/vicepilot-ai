@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback} from '../public/src/voice.js';
+import {buildVoiceLabels,parseVoiceCommand,applyProgress,validateModelAction,allowsModelFallback,bestLayerForPlace} from '../public/src/voice.js';
 import {createGeminiResolver,validateVoiceRequest,geminiConfigured} from '../gemini.mjs';
 const places=[{id:'a',name:'Fishing Shacks',layer:'gang',sourceCategory:'illegal-operations',x:0,y:0,tags:['Kingfishers: Fishing Shacks','swamp north']},{id:'b',name:'Manatee Motel',layer:'gang',sourceCategory:'illegal-operations',x:10,y:10,tags:['Kingfishers: Manatee Motel','swamp south']},{id:'m',name:'Meditation',layer:'meditation',x:1,y:2,tags:[]},{id:'k',name:'Kenton relic 1',layer:'treasure',sourceCategory:'kenton-relics',x:2,y:3,tags:[]}];
 const layers=[{id:'help:illegal-operations',name:'Illegal operations'},{id:'meditation',name:'Meditation spots'},{id:'help:kenton-relics',name:'Kenton relics'}];
@@ -101,4 +101,32 @@ test('another one uses the last selected category and excludes that selected pin
  assert.deepEqual(parseVoiceCommand('show me another one',c).ids,['m2']);
  assert.deepEqual(parseVoiceCommand('another one',{...c,activeLayers:new Set(['meditation'])}).ids,['m2']);
  assert.equal(parseVoiceCommand('another one',{...c,lastSelected:null}).kind,'ambiguous');
+});
+
+test('named landmark relative commands use exact known coordinates, not player position or map extrema',()=>{
+ const ls=[{id:'help:gas-stations',name:'Gas stations'},{id:'base:Landmarks',name:'Landmarks'}];
+ const records=[{id:'landmark',name:'The Azure, Washington Beach, Vice Beach',category:'Landmarks',x:5,y:5,tags:[]},{id:'eastern',name:'East Petrol Station',sourceCategory:'gas-stations',layer:'shop',x:8,y:5,tags:[]},{id:'western',name:'West Petrol Station',sourceCategory:'gas-stations',layer:'shop',x:4,y:5,tags:[]},{id:'far',name:'Far Petrol Station',sourceCategory:'gas-stations',layer:'shop',x:100,y:100,tags:[]}];
+ const c={places:records,layers:ls,labels:buildVoiceLabels(records),state:{completed:[],current:{x:100,y:100}},activeLayers:new Set(ls.map(x=>x.id)),mapCentre:{x:100,y:100}};
+ assert.deepEqual(parseVoiceCommand('nearest petrol station to The Azure',c).ids,['western']);
+ const east=parseVoiceCommand('show petrol station east of the Azure',c);assert.deepEqual(east.ids,['eastern']);assert.match(east.description,/east of The Azure/);
+ assert.deepEqual(parseVoiceCommand('show nearest garage to the Azure',c).ids,['western']);
+ assert.equal(parseVoiceCommand('nearest petrol station to Washington Beach',c).kind,'ambiguous');
+ assert.equal(parseVoiceCommand('nearest petrol station to unknown landmark',c).ids.length,0);
+ const dup=[...records,{...records[0],id:'other',x:9}];assert.deepEqual(parseVoiceCommand('petrol station east of The Azure',{...c,places:dup,labels:buildVoiceLabels(dup)}).ids,['landmark','other']);
+ assert.deepEqual(parseVoiceCommand('petrol station east of that',{...c,lastSelected:'landmark'}).ids,['eastern']);
+ assert.equal(bestLayerForPlace(records[0],ls),'base:Landmarks');assert.equal(bestLayerForPlace(records[1],ls),'help:gas-stations');
+});
+test('session reference commands use last selected known pin and never invent progress',()=>{
+ assert.equal(parseVoiceCommand('show it again',context).kind,'ambiguous');
+ assert.deepEqual(parseVoiceCommand('show it again',{...context,lastSelected:'a'}).ids,['a']);
+ assert.deepEqual(parseVoiceCommand('mark that',{...context,lastSelected:'a'}).add,['a']);
+ assert.deepEqual(parseVoiceCommand('unmark that',{...context,lastSelected:'a'}).remove,['a']);
+ assert.equal(parseVoiceCommand('mark that',context).kind,'ambiguous');
+});
+test('voice category synonyms resolve exact actual layers',()=>{
+ const ls=[{id:'minigolf',name:'Mini golf'},{id:'waink',name:'WAiNK scans'},{id:'bridge',name:'Under the bridge'},{id:'train-stations',name:'Rail stations'},{id:'basejump',name:'BASE jumps and parachuting'},{id:'ammu',name:'In-game Ammu-Nation'},{id:'alligators',name:'Alligators (reported sightings)'}];
+ const c={...context,layers:ls};
+ for(const [q,id] of [['show putt putt','minigolf'],['show wank scans','waink'],['show rail stations','train-stations'],['show parachuting','basejump'],['show gun shops','ammu'],['show all gators','alligators'],['show bridge flights','bridge']]){
+  const r=parseVoiceCommand(q,c);assert.equal(r.kind,'layers',q);assert.deepEqual(r.ids,[id],q);
+ }
 });

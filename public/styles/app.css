@@ -153,3 +153,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible,su
 }
 
 .map-card,.map-stage{background:#2d8ba5}
+
+/* CC BY 4.0 reference map sprite (2x source rendered at native logical dimensions). */
+.licensed-pin{display:inline-block;width:28px;height:32px;flex:none;background-image:url('../assets/pins/sprite.webp');background-size:280px 256px;background-repeat:no-repeat}
+.quick-rail .quick-icon,.layer-dot{width:28px;height:32px}
+.quick-rail .chip{min-height:44px}
+.layer-dot:has(.licensed-pin),.layer-toggle[aria-pressed=true] .layer-dot:has(.licensed-pin){background:transparent}

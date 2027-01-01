@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {iconPath,iconSvg} from '../public/src/icons.js';
+import {referenceSprite,placeSprite,SPRITE} from '../public/src/pins.js';
 import {photoUrl} from '../public/src/photos.js';
 const photos=JSON.parse(readFileSync(new URL('../public/data/photo-references.json',import.meta.url),'utf8')).images;
 const data=JSON.parse(readFileSync(new URL('../public/data/activities.json',import.meta.url),'utf8'));
@@ -18,4 +19,20 @@ test('representative category icons are semantically distinct and decorative in 
  const keys=['minigolf','waink','bags','hunting','card','drone','hoop','stunt'];
  assert.equal(new Set(keys.map(iconPath)).size,keys.length);
  assert.ok(keys.every(id=>iconSvg(id).includes('aria-hidden="true"')));
+});
+
+test('licensed source atlas covers 76 distinct sprites and representative source categories',()=>{
+ assert.equal(Object.keys(SPRITE).length,76);
+ assert.ok(Object.values(SPRITE).every(r=>r.width===56&&r.height===64&&r.x+r.width<=560&&r.y+r.height<=512));
+ assert.equal(referenceSprite('help:stunt-jumps'),'stunt-jump');
+ assert.equal(referenceSprite('help:gas-stations'),'gas-station');
+ assert.equal(referenceSprite('minigolf'),'mini-golf');
+ assert.equal(placeSprite({layer:'shop',type:'Gas station'}),'gas-station');
+ assert.equal(placeSprite({layer:'transport',type:'Bus stop'}),'bus-stop');
+ assert.equal(placeSprite({layer:'vehicle',sourceCategory:'contact-cars'}),'vehicle-request');
+ assert.equal(referenceSprite('flamingo'),null);
+ assert.ok(iconSvg('flamingo').startsWith('<svg'));
+ const bytes=readFileSync(new URL('../public/assets/pins/sprite.webp',import.meta.url));
+ assert.equal(bytes.toString('ascii',0,4),'RIFF');assert.equal(bytes.toString('ascii',8,12),'WEBP');
+ assert.ok(bytes.length<300000);
 });
