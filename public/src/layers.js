@@ -1,4 +1,4 @@
-import {COLORS, CATEGORIES, GUIDES} from './domain.js';
+import {COLORS, CATEGORIES, GUIDES, filterPlaces} from './domain.js';
 export const OPEN_SOURCE='https://github.com/fbritoferreira/gta6';
 export const QUICK_LAYERS=['minigolf','waink','bags','hunting','card','drone','hoop','stunt'];
 const glyphs={minigolf:'⚑',waink:'◎',bags:'▣',package:'▣',loot:'□',hunting:'♣',fishing:'≈',bret:'◇',card:'▤',drone:'✛',hoop:'◉',stunt:'↗',race:'⚐',underwater:'≋',magazine:'▥',flamingo:'✿',meditation:'☼',bridge:'∩',arcade:'▦',meteorite:'◇',treasure:'◆',vehicle:'▰',transport:'↔',shop:'▢',food:'●',leisure:'★',watch:'◷',clothing:'♢',bottle:'♧',bookswap:'▥',streetart:'✦',mural:'✦'};
@@ -27,6 +27,14 @@ export function matchesLayer(p,id){
  return p.layer===id;
 }
 export function selectLayers(places,active){const ids=[...active];return places.filter(p=>ids.some(id=>matchesLayer(p,id)));}
+
+// Route suggestions use the same visible layer catalogue as the map.
+export function nearestUnvisitedLayerStops(places,active,{current,completed=[],route=[]}={}){
+ if(!current||!active.size||route.length>=30)return [];
+ const saved=new Set(route);
+ return filterPlaces(selectLayers(places,active),{category:'All',nearest:true,current,hideDone:true,completed})
+  .filter(place=>!saved.has(place.id)).slice(0,Math.min(5,30-route.length));
+}
 export function pinStyle(p){return {symbol:glyphs[p.layer]||baseIcons[p.category]||'•',colour:COLORS[p.category]||'#d1e8ed'};}
 export function relatedChallenges(p){
  return GUIDES.filter(g=>(g.mapLayers||[]).some(id=>matchesLayer(p,id))||g.locations?.includes(p.id)).map(g=>g.id);
