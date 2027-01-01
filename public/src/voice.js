@@ -13,6 +13,7 @@ export function normalizeVoice(input){
 }
 const STOP=new Set('i ve have already done completed complete marked mark found find show me the a an at near by in on of from to for one location where is are can you please want need get go looking am trying this that spot'.split(' '));
 const aliases=[
+ [/\b(?:stunt jumps?|unique jumps?)\b/,'help:stunt-jumps'],
  [/\b(randy(?: s)?|collector cars?|contact cars?|vehicle requests?|spine the demand)\b/,'help:contact-cars'],
  [/\b(kingfishers?|illegal operations?)\b/,'help:illegal-operations'],
  [/\b(meditat(?:e|ion)(?: spots?)?)\b/,'meditation'],
@@ -102,6 +103,7 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    return {kind:'ambiguous',ids:(r.choices||[]).map(p=>p.id),message:'Which precise location? Use its stable letter or open the pin. No progress changed.'};
  }
  const layer=voiceLayer(s,layers);
+ if(layer==='help:stunt-jumps'&&/^(?:(?:show|find|display|map|turn on|where are)(?: me)?\s+)?(?:(?:all|the)\s+)*(?:stunt|unique) jumps?(?:\s+(?:locations?|markers?|pins?|on the map))?$/.test(s))return {kind:'layers',ids:[layer]};
  const directions=[['north','Northernmost','y',-1],['south','Southernmost','y',1],['east','Easternmost','x',-1],['west','Westernmost','x',1]];
  const explicit=directions.filter(([d])=>new RegExp('\\b(?:'+d+'most|(?:farthest|furthest) '+d+'|most '+d+'erly)\\b').test(s));
  if(/\b(?:highest|top)\b.*\b(?:on|of|in) (?:the )?map\b|\btopmost\b/.test(s))explicit.push(directions[0]);
@@ -127,12 +129,16 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
  }
  if(layer==='help:gas-stations'&&/\b(?:highest|elevation|altitude|tallest)\b/.test(s))return {kind:'ambiguous',ids:[],message:'Petrol station elevation is not mapped. Say northernmost for the top of the map, or nearest for distance.'};
  if(relative||/\b(next|another|nearest|closest|nearby)\b/.test(s)||/\bnear me\b/.test(s)){
-   const ids=layer?[layer]:[...activeLayers];if(!ids.length)return {kind:'unknown'};
+   const previous=lastSelected&&places.find(p=>p.id===lastSelected);
+   const previousLayer=previous&&(layers.some(l=>l.id==='help:'+previous.sourceCategory)?'help:'+previous.sourceCategory:previous.layer);
+   const contextual=/\b(?:next|another)\b/.test(s);
+   const ids=layer?[layer]:contextual&&previousLayer&&layers.some(l=>l.id===previousLayer)?[previousLayer]:activeLayers.size===1?[...activeLayers]:[];
+   if(!ids.length)return {kind:'ambiguous',ids:[],message:'Which kind of location? Say, for example, next meditation spot.'};
    const nearest=!!relative||/\b(nearest|closest|nearby|near me)\b/.test(s);
    const unvisited=/\b(next|another|unvisited|remaining|not found|not completed)\b/.test(s);
    const origin=state.current||(nearest?mapCentre:null);
    if(nearest&&!origin)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
-   const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id))&&(!relative||relative[3]*(p[relative[2]]-origin[relative[2]])<0));
+   const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id))&&(!/\banother\b/.test(s)||p.id!==lastSelected)&&(!relative||relative[3]*(p[relative[2]]-origin[relative[2]])<0));
    pool.sort((a,b)=>origin?distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
    if(!pool.length)return {kind:'ambiguous',ids:[],message:unvisited?'No unvisited locations remain in that selection.':'No mapped locations found.'};
    const name=layer==='help:gas-stations'?'petrol station':'location';

@@ -84,3 +84,21 @@ test('only unresolved navigation is eligible for consented Gemini; never a progr
  assert.equal(allowsModelFallback({kind:'ambiguous',ids:[]},'highest petrol station'),false);
  assert.equal(allowsModelFallback({kind:'focus',ids:['a']},'eastmost garage'),false);
 });
+
+test('bare and spoken stunt jumps isolate all 130 documented jump reports, not other stunt types',()=>{
+ const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places;
+ const ls=[{id:'stunt',name:'Stunts and stunt jumps'},{id:'help:stunt-jumps',name:'Stunt jumps'},{id:'basejump',name:'BASE jumps and parachuting'}];
+ const c={places:actual,layers:ls,labels:buildVoiceLabels(actual),state:{completed:[],current:null},activeLayers:new Set(ls.map(l=>l.id))};
+ for(const q of ['stunt jumps','show stunt jumps','uh show me all the stunt jumps please','find the stunt jump locations']){
+   const cmd=parseVoiceCommand(q,c);assert.equal(cmd.kind,'layers',q);assert.deepEqual(cmd.ids,['help:stunt-jumps'],q);
+ }
+ assert.equal(actual.filter(p=>p.sourceCategory==='stunt-jumps').length,130);
+});
+
+test('another one uses the last selected category and excludes that selected pin',()=>{
+ const pair=[...places,{id:'m2',name:'Meditation',layer:'meditation',x:4,y:5,tags:[]}];
+ const c={...context,places:pair,labels:buildVoiceLabels(pair),activeLayers:new Set(layers.map(l=>l.id)),lastSelected:'m'};
+ assert.deepEqual(parseVoiceCommand('show me another one',c).ids,['m2']);
+ assert.deepEqual(parseVoiceCommand('another one',{...c,activeLayers:new Set(['meditation'])}).ids,['m2']);
+ assert.equal(parseVoiceCommand('another one',{...c,lastSelected:null}).kind,'ambiguous');
+});

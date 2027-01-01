@@ -1,6 +1,6 @@
 import {COLORS, CATEGORIES, GUIDES, filterPlaces} from './domain.js';
 export const OPEN_SOURCE='https://github.com/fbritoferreira/gta6';
-export const QUICK_LAYERS=['minigolf','waink','bags','hunting','card','drone','hoop','stunt'];
+export const QUICK_LAYERS=['minigolf','waink','bags','hunting','card','drone','hoop','help:stunt-jumps'];
 const glyphs={minigolf:'⚑',waink:'◎',bags:'▣',package:'▣',loot:'□',hunting:'♣',fishing:'≈',bret:'◇',card:'▤',drone:'✛',hoop:'◉',stunt:'↗',race:'⚐',underwater:'≋',magazine:'▥',flamingo:'✿',meditation:'☼',bridge:'∩',arcade:'▦',meteorite:'◇',treasure:'◆',vehicle:'▰',transport:'↔',shop:'▢',food:'●',leisure:'★',watch:'◷',clothing:'♢',bottle:'♧',bookswap:'▥',streetart:'✦',mural:'✦'};
 const baseIcons={'Explore':'◆','Transport':'↔','Activities':'★','Vehicles':'▰','Food & stay':'●','Shops':'▢','Landmarks':'⌖'};
 export function normalizeImported(data){
@@ -44,6 +44,6 @@ export function relatedChallenges(p){
 export function resolveLayerRequest(query,layers){
  const s=String(query||'').trim().toLowerCase();if(/\b(nearest|closest)\b/.test(s))return null;
  if(!/\b(show|find|where|locations?|map|all|pins?|nearest)\b/.test(s))return null;
- const patterns=[[/\b(golf pro)\b/,'golf-pro'],[/\b(mini[ -]?golf|minigolf)\b/,'minigolf'],[/\b(waink|wank)\b/,'waink'],[/\b(bags?|stashes)\b/,'bags'],[/\b(hidden packages?)\b/,'package'],[/\b(cards?)\b/,'card'],[/\b(legendary|unique animals?)\b/,'legendary'],[/\b(alligators?|gators?)\b/,'alligators'],[/\b(animals?|wildlife|hunting)\b/,'hunting'],[/\b(fishing|fish)\b/,'fishing'],[/\b(hoops?|basketball)\b/,'hoop'],[/\b(drones?)\b/,'drone'],[/\b(stunts?)\b/,'stunt'],[/\b(gyms?)\b/,'gyms'],[/\b(helipads?)\b/,'helipads'],[/\b(pool)\b/,'pool'],[/\b(loot boxes?)\b/,'loot'],[/\b(mod shops?)\b/,'mod-shops'],[/\b(pay n spray|pay.*spray)\b/,'paynspray'],[/\b(underwater discoveries|underwater sites)\b/,'underwater']];
+ const patterns=[[/\b(stunt jumps?|unique jumps?)\b/,'help:stunt-jumps'],[/\b(golf pro)\b/,'golf-pro'],[/\b(mini[ -]?golf|minigolf)\b/,'minigolf'],[/\b(waink|wank)\b/,'waink'],[/\b(bags?|stashes)\b/,'bags'],[/\b(hidden packages?)\b/,'package'],[/\b(cards?)\b/,'card'],[/\b(legendary|unique animals?)\b/,'legendary'],[/\b(alligators?|gators?)\b/,'alligators'],[/\b(animals?|wildlife|hunting)\b/,'hunting'],[/\b(fishing|fish)\b/,'fishing'],[/\b(hoops?|basketball)\b/,'hoop'],[/\b(drones?)\b/,'drone'],[/\b(stunts?)\b/,'stunt'],[/\b(gyms?)\b/,'gyms'],[/\b(helipads?)\b/,'helipads'],[/\b(pool)\b/,'pool'],[/\b(loot boxes?)\b/,'loot'],[/\b(mod shops?)\b/,'mod-shops'],[/\b(pay n spray|pay.*spray)\b/,'paynspray'],[/\b(underwater discoveries|underwater sites)\b/,'underwater']];
  const match=patterns.find(([regex])=>regex.test(s));return match&&layers.some(l=>l.id===match[1])?match[1]:null;
 }
