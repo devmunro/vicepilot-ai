@@ -1,6 +1,6 @@
 import {gameToWorld,worldToGame,COLORS} from './domain.js';
-import {pinStyle} from './layers.js';
-import {drawIcon} from './icons.js';
+import {pinStyle} from './layers.js?v=5.2.1';
+import {drawIcon} from './icons.js?v=5.2.1';
 /** Canvas rendering avoids thousands of DOM markers; only visible native tiles requested. */
 export class PilotMap{
   constructor(canvas,tiles,{onPick,onPosition}){

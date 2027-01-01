@@ -25,3 +25,31 @@ test('nearest gas station asks for manual in-game position and unknown names are
  assert.equal(parseVoiceCommand('show the Norfirst gas station',c).kind,'ambiguous');
  assert.deepEqual(parseVoiceCommand('show Waning Sands gas station',c).ids,['known']);
 });
+
+test('UK garage synonyms use petrol, named repair and parking remain distinct, and fuel is reusable',()=>{
+ const stations=[{id:'fuel-near',name:'Near Gas Station',layer:'shop',sourceCategory:'gas-stations',x:2,y:3,tags:['Near Gas']},{id:'fuel-far',name:'Far Petrol Station',layer:'shop',sourceCategory:'gas-stations',x:50,y:100,tags:['Far Petrol']},{id:'parking',name:'Parking Garage',layer:'transport',type:'Parking Garage',x:1,y:1,tags:[]},{id:'storage',name:'Paradise Garage',layer:'safehouse',type:'Garage',x:3,y:4,tags:[]},{id:'repair',name:'Repair Centre',layer:'shop',type:'Mod shop',x:4,y:4,tags:[]}];
+ const ls=[{id:'help:gas-stations',name:'Gas stations'},{id:'parking-garages',name:'Parking garages'},{id:'vehicle-garages',name:'Vehicle garages'},{id:'mod-shops',name:'Vehicle mod shops'}];
+ const c={places:stations,layers:ls,labels:buildVoiceLabels(stations),state:{completed:['fuel-near'],current:null},activeLayers:new Set(),mapCentre:{x:0,y:0}};
+ assert.deepEqual(parseVoiceCommand('the garage',c).ids,['help:gas-stations']);
+ for(const phrase of ['nearest garage','show nearest fuel station','can you take me to the nearest garage please','the closest petrol station','refuel nearby']){const cmd=parseVoiceCommand(phrase,c);assert.equal(cmd.kind,'focus',phrase);assert.deepEqual(cmd.ids,['fuel-near'],phrase);assert.match(cmd.description,/map centre/);}
+ const manual={...c,state:{completed:['fuel-near'],current:{x:45,y:95}}};assert.deepEqual(parseVoiceCommand('nearest garage',manual).ids,['fuel-far']);assert.match(parseVoiceCommand('nearest garage',manual).description,/manual game pin/);
+ assert.deepEqual(parseVoiceCommand('nearest unvisited garage',c).ids,['fuel-far']);
+ assert.deepEqual(parseVoiceCommand('nearest parking garage',c).ids,['parking']);
+ assert.deepEqual(parseVoiceCommand('closest vehicle garage',c).ids,['storage']);
+ assert.deepEqual(parseVoiceCommand('nearest repair garage',c).ids,['repair']);
+ assert.equal(parseVoiceCommand('the highest petrol station',c).kind,'ambiguous');
+ assert.deepEqual(parseVoiceCommand('northernmost petrol station',c).ids,['fuel-far']);
+});
+
+test('northernmost garage speech variants resolve the actual northernmost mapped petrol station',()=>{
+ const actual=JSON.parse(fs.readFileSync(new URL('../public/data/voice-locations.json',import.meta.url))).places.filter(p=>p.sourceCategory==='gas-stations');
+ const ls=[{id:'help:gas-stations',name:'Gas stations'}];
+ const c={places:actual,layers:ls,labels:buildVoiceLabels(actual),state:{completed:[],current:null},activeLayers:new Set()};
+ for(const phrase of ['northernmost garage','northernist garage','northmost garage','most northern petrol station','show the northernist garage right','highest petrol station on the map']){
+  const cmd=parseVoiceCommand(phrase,c);assert.equal(cmd.kind,'focus',phrase);assert.deepEqual(cmd.ids,['O-gas-station-057'],phrase);assert.match(cmd.description,/Northernmost.*not elevation/);
+ }
+ const south=parseVoiceCommand('southernmost garage',c);assert.equal(actual.find(p=>p.id===south.ids[0]).y,Math.min(...actual.map(p=>p.y)));
+ const east=parseVoiceCommand('most eastern petrol station',c);assert.equal(actual.find(p=>p.id===east.ids[0]).x,Math.max(...actual.map(p=>p.x)));
+ const west=parseVoiceCommand('westernmost garage',c);assert.equal(actual.find(p=>p.id===west.ids[0]).x,Math.min(...actual.map(p=>p.x)));
+ assert.equal(parseVoiceCommand('the highest petrol station',c).kind,'ambiguous');
+});

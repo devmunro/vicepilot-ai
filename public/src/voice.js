@@ -7,7 +7,10 @@ const aliases=[
  [/\b(randy(?: s)?|collector cars?|contact cars?|vehicle requests?|spine the demand)\b/,'help:contact-cars'],
  [/\b(kingfishers?|illegal operations?)\b/,'help:illegal-operations'],
  [/\b(meditat(?:e|ion)(?: spots?)?)\b/,'meditation'],
- [/\b(petrol|gas|fuel) stations?\b/,'help:gas-stations'],
+ [/\b(?:petrol|gas|fuel) (?:stations?|pumps?)\b|\b(?:fill up|fuel up|refuel|petrol station|gas station)\b/,'help:gas-stations'],
+ [/\b(?:parking|multi storey|car park) garages?\b/,'parking-garages'],
+ [/\b(?:vehicle|storage|personal|player|safehouse|car storage) garages?\b/,'vehicle-garages'],
+ [/\b(?:auto care|auto repair|repair garages?|mechanics?|mod shops?|vehicle repair|car repair)\b/,'mod-shops'],
  [/\b(electric|ev) charg(?:ers?|ing)(?: points?)?\b/,'help:ev-chargers'],
  [/\b(kenton|relics?)\b/,'help:kenton-relics'],
  [/\b(strangers?|stranger events?)\b/,'event'],
@@ -35,6 +38,10 @@ export function buildVoiceLabels(places){
 export function voiceLayer(text,layers){
  const s=norm(text), match=aliases.find(([re,id])=>re.test(s)&&layers.some(l=>l.id===id));
  if(match)return match[1];
+ // UK conversational use: a bare garage / nearest garage means a petrol station.
+ // Specific named, storage, parking and repair garages are not silently relabelled.
+ const garageWords=s.split(' ').filter(w=>!STOP.has(w)&&!['garage','garages','nearest','closest','next','another','nearest','closest','turn','display','map','locate','give','us','tell','about','take','drive','navigate','direct','lead','help','point','all','some','nearby','near','around','not','unvisited','remaining','northernmost','northernist','northmost','north','northern','southernmost','southernist','southmost','south','southern','easternmost','easternist','eastmost','east','eastern','westernmost','westernist','westmost','west','western','most','farthest','furthest','northerly','southerly','easterly','westerly','highest','top','bottom','leftmost','rightmost','one','there','here','right','okay','yeah'].includes(w));
+ if(/\bgarages?\b/.test(s)&&garageWords.length===0&&layers.some(l=>l.id==='help:gas-stations'))return 'help:gas-stations';
  const exact=layers.find(l=>norm(l.name)===s);if(exact)return exact.id;
  return resolveLayerRequest(s,layers);
 }
@@ -66,7 +73,7 @@ function exactTarget(s,places,layers,labels){
  const ranked=voiceCandidates(s,places,layers,labels);if(ranked.length===1&&ranked[0].score>=300||ranked[0]?.score>=500&&(ranked[1]?.score??0)<ranked[0].score)return {place:ranked[0].p};
  return {choices:ranked.map(r=>r.p)};
 }
-export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers,lastSelected=null}){
+export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers,lastSelected=null,mapCentre=null}){
  const s=norm(input);
  if(!s)return {kind:'unknown'};
  if(/\b(?:hide|turn off|disable|clear)\s+(?:all\s+)?(?:map\s+)?(?:markers?|pins?|layers?)\b/.test(s))return {kind:'layers',ids:[]};
@@ -86,17 +93,33 @@ export function parseVoiceCommand(input,{places,layers,labels,state,activeLayers
    return {kind:'ambiguous',ids:(r.choices||[]).map(p=>p.id),message:'Which precise location? Use its stable letter or open the pin. No progress changed.'};
  }
  const layer=voiceLayer(s,layers);
- if(/\b(next|another|nearest|closest)\b/.test(s)){
-   const ids=layer?[layer]:[...activeLayers];if(!ids.length)return {kind:'unknown'};
-   if(/\b(nearest|closest)\b/.test(s)&&!state.current)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
-   const pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&!state.completed.includes(p.id));
-   pool.sort((a,b)=>state.current?distance(a,state.current)-distance(b,state.current)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
-   return pool.length?{kind:'focus',ids:[pool[0].id],layers:ids,description:state.current?'Closest remaining location by straight-line distance':'Next unvisited location (set your position for nearest)'}:{kind:'ambiguous',ids:[],message:'No unvisited locations remain in that selection.'};
+ const explicitNorth=/\b(?:northernmost|northernist|northmost|most northern|farthest north|furthest north|most northerly|topmost)\b/.test(s)||/\b(?:highest|top)\b.*\b(?:on|of|in) (?:the )?map\b/.test(s);
+ const directions=[[explicitNorth,'Northernmost','y',-1],[/\b(?:southernmost|southernist|southmost|most southern|farthest south|furthest south|most southerly)\b/.test(s),'Southernmost','y',1],[/\b(?:easternmost|easternist|eastmost|most eastern|farthest east|furthest east|most easterly|rightmost)\b/.test(s),'Easternmost','x',-1],[/\b(?:westernmost|westernist|westmost|most western|farthest west|furthest west|most westerly|leftmost)\b/.test(s),'Westernmost','x',1]];
+ const direction=directions.find(d=>d[0]);
+ if(layer&&direction){
+   const [,label,axis,sign]=direction;
+   const pool=places.filter(p=>matchesLayer(p,layer)).sort((a,b)=>sign*(a[axis]-b[axis])||a.id.localeCompare(b.id));
+   return pool.length?{kind:'focus',ids:[pool[0].id],layers:[layer],description:label+' mapped '+(layer==='help:gas-stations'?'petrol station':'location')+' (not elevation)'}:{kind:'ambiguous',ids:[],message:'No mapped locations found.'};
  }
+ if(layer==='help:gas-stations'&&/\b(?:highest|elevation|altitude|tallest)\b/.test(s))return {kind:'ambiguous',ids:[],message:'Petrol station elevation is not mapped. Say northernmost for the top of the map, or nearest for distance.'};
+ if(/\b(next|another|nearest|closest|nearby)\b/.test(s)||/\bnear me\b/.test(s)){
+   const ids=layer?[layer]:[...activeLayers];if(!ids.length)return {kind:'unknown'};
+   const nearest=/\b(nearest|closest|nearby|near me)\b/.test(s);
+   const unvisited=/\b(next|another|unvisited|remaining|not found|not completed)\b/.test(s);
+   const origin=state.current||(nearest?mapCentre:null);
+   if(nearest&&!origin)return {kind:'needs-position',layers:ids,message:'Tap your in-game position on the map to find the nearest location.'};
+   const done=new Set(state.completed),pool=places.filter(p=>ids.some(id=>matchesLayer(p,id))&&(!unvisited||!done.has(p.id)));
+   pool.sort((a,b)=>origin?distance(a,origin)-distance(b,origin)||a.id.localeCompare(b.id):a.id.localeCompare(b.id));
+   if(!pool.length)return {kind:'ambiguous',ids:[],message:unvisited?'No unvisited locations remain in that selection.':'No mapped locations found.'};
+   const name=layer==='help:gas-stations'?'petrol station':'location';
+   const description=nearest?(state.current?'Nearest '+name+' to your manual game pin':'Nearest '+name+' to map centre (not PS5 position)'):origin?'Closest unvisited location by straight-line distance':'Next unvisited location (set your position for nearest)';
+   return {kind:'focus',ids:[pool[0].id],layers:ids,description};
+ }
+ if(layer==='help:gas-stations'&&/\bgarages?\b/.test(s)&&!/(?:parking|storage|repair|mod|mechanic)/.test(s)&&!(/\b(?:gas|petrol|fuel) station\b/.test(s)))return {kind:'layers',ids:[layer]};
  const generic=/^(?:show|find|where are|turn on|display|map)(?: me)?(?: all)?(?: the)?\s/.test(s);
  const ranked=voiceCandidates(s,places,layers,labels);
  if(layer==='help:gas-stations'&&/\b(gas|petrol|fuel) station\b/.test(s)){
-   const qualifiers=s.split(' ').filter(w=>!STOP.has(w)&&!['gas','petrol','fuel','station','stations','turn','display','map'].includes(w));
+   const qualifiers=s.split(' ').filter(w=>!STOP.has(w)&&!['gas','petrol','fuel','station','stations','turn','display','map','pump','pumps','give','us','tell','about','some','garage','garages','should','that','so'].includes(w));
    if(qualifiers.length&&!qualifiers.some(w=>places.some(p=>matchesLayer(p,layer)&&norm([p.name,...(p.tags||[])].join(' ')).split(' ').includes(w))))return {kind:'ambiguous',ids:[],message:'I could not find that named gas station. Try "show gas stations" or "show nearest gas station".'};
  }
  if(layer&&/^(?:show|turn on|display|map)\b/.test(s)&&/\b(?:all|spots|stations|ranges|markers|pins|locations|cars|vehicles|races|flamingos|banks|safes|hoops|stunts)\b/.test(s)&&!/(?:near|north|south|east|west|swamp)/.test(s))return {kind:'layers',ids:[layer]};
